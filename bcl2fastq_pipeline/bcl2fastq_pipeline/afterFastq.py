@@ -598,8 +598,8 @@ def full_align(cfg, *, resume=None):
             if project_config is None and getattr(cfg.run, "input_selection", None) is not None:
                 project_config = ProjectConfig(
                     p,
-                    cfg.run.sample_sheet,
-                    cfg.run.sample_submission_form,
+                    cfg.run.input_selection.sample_sheet,
+                    cfg.run.input_selection.submission_form,
                     dict(cfg.run.custom),
                     tuple(selection.read_geometry),
                     selection,

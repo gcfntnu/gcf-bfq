@@ -123,3 +123,23 @@ planning prerequisite. An informational physical_checks finding identifies
 checks deferred until acquisition even when the planned sheets are compatible.
 This path only reads explicit inputs. Operational preflight retains its existing
 workbook, run identity, state and physical-geometry requirements.
+
+### Scientific settings and project notes
+
+Effective curated SampleSheets may carry one project-scoped `[CustomConfig]`
+record. The shared gcf-tools validator checks it during planning and preflight.
+ConfigMaker applies the accepted YAML at its ordinary paths and reads optional
+multiline `Project Notes!A1` from the paired workbook. Notes and upload tags
+remain text. Conversion uses a backend-specific sheet. The original analysis
+metadata stays with the project. Historical sheets without either addition
+continue to work.
+
+For server acceptance, export two same-kit projects from the cleaner, each
+with its own notes. Give A a `quant.method` override and a new scientific key,
+then replace A’s CSV with a corrected index. Compare both saved previews with
+the generated project configs and run the deployed converter with that bundle.
+Check its derived sheet and project FASTQs for the corrected assignment.
+Reject a `project_id` replacement before cleanup. Rerun only A from analysis
+using curated inputs, verify the selected settings and notes, and compare both
+FASTQs, MD5 manifests and B’s prior analysis snapshot. Exercise explicit
+`--resume` after editing the retained config and verify the retained bytes.

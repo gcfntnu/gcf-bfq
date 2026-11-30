@@ -96,6 +96,7 @@ def test_bcl_convert_keeps_dynamic_paths_as_single_arguments(
 def test_demultiplex_failure_raises_with_log_tail(tmp_path, monkeypatch):
     flowcell_path = tmp_path / "flowcell"
     (flowcell_path / "InterOp").mkdir(parents=True)
+    (flowcell_path / "SampleSheet.csv").write_text("[Data]\n")
     output_path = tmp_path / "output"
     output_path.mkdir()
     log_dir = tmp_path / "logs"
@@ -137,6 +138,7 @@ def test_demultiplex_failure_raises_with_log_tail(tmp_path, monkeypatch):
 def test_bcl2fastq_barcode_collision_retry_is_preserved(tmp_path, monkeypatch):
     flowcell_path = tmp_path / "flowcell"
     (flowcell_path / "InterOp").mkdir(parents=True)
+    (flowcell_path / "SampleSheet.csv").write_text("[Data]\n")
     output_path = tmp_path / "output"
     output_path.mkdir()
     log_dir = tmp_path / "logs"
@@ -182,6 +184,7 @@ def test_bcl2fastq_barcode_collision_retry_is_preserved(tmp_path, monkeypatch):
 def test_force_bcl2fastq_ignores_legacy_executable_setting(tmp_path, monkeypatch):
     flowcell_path = tmp_path / "flowcell"
     (flowcell_path / "InterOp").mkdir(parents=True)
+    (flowcell_path / "SampleSheet.csv").write_text("[Data]\n")
     output_path = tmp_path / "output"
     output_path.mkdir()
     log_dir = tmp_path / "logs"
