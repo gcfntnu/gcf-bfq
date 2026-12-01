@@ -110,3 +110,10 @@ verify prior successful products remain recoverable. Test notification failure
 with an arranged mail double or controlled relay and confirm processing remains
 completed. Record actual image/source revisions and observed results separately
 from the local synthetic checks.
+
+After ConfigMaker successfully initializes the project directory, BFQ reads the
+effective workflow from its `config.yaml` before starting Snakemake. This name
+drives project state, status and report collection. The kit snapshot records the
+original preparation and its default workflow. An ordinary analysis rerun rebuilds
+the directory and reads the newly generated selection. Explicit `--resume` uses
+the workflow and config in the retained analysis directory.

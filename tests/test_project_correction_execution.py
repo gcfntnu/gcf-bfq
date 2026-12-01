@@ -175,6 +175,9 @@ def execution(tmp_path, monkeypatch):
         assert work != Path(workdirs[B]["path"])
         work.mkdir(parents=True)
         (work / "config.yaml").write_text("workflow: synthetic-beta\noriginal: false\n")
+        cfg.run.pipeline = cfg.run.project_workflows[B] = workflow_config.read_project_workflow(
+            work / "config.yaml"
+        )
         (work / "Snakefile").write_text("# corrected synthetic workflow\n")
         (work / "data").mkdir()
         (work / "data" / "fastq").symlink_to(cfg.output_path / B, target_is_directory=True)
@@ -351,7 +354,9 @@ def test_scoped_analysis_regenerates_scientific_config_from_curated_inputs(execu
     cfg, source, output, store, *_ = execution
     with (output / f"SampleSheet_{B}.csv").open("a", newline="") as stream:
         csv.writer(stream).writerows(
-            custom_config_rows(B, "quant: {method: curated}\nfuture: {level: 2}")
+            custom_config_rows(
+                B, "workflow: metagenome\nquant: {method: curated}\nfuture: {level: 2}"
+            )
         )
     form = output / f"{B}_Sample-Submission-Form.xlsx"
     book = load_workbook(form)
@@ -377,6 +382,9 @@ def test_scoped_analysis_regenerates_scientific_config_from_curated_inputs(execu
     def scientific_stub(_command, cwd, log_path):
         config = yaml.safe_load((cwd / "config.yaml").read_bytes())
         assert config["project_id"] == [B]
+        assert config["workflow"] == cfg.run.project_workflows[B] == "metagenome"
+        assert config["libprep_selection"]["workflow"] == "synthetic-beta"
+        assert "metagenome/metagenome.smk" in (cwd / "Snakefile").read_text()
         assert config["quant"]["method"] == "curated"
         assert config["project_notes"] == "Curated\n[upload:SYN002]"
         assert config["future"] == {"level": 2}

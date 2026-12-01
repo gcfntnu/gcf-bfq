@@ -140,7 +140,8 @@ def test_daemon_and_configmaker_share_snapshot_through_source_edits(  # noqa: PL
             )
             Path("config.yaml").write_text(yaml.safe_dump(config))
             Path("Snakefile").write_text("# generated workflow entry point\n")
-        assert config["workflow"] == cfg.run.pipeline == workflow
+        assert config["workflow"] == workflow
+        assert value("-p") not in cfg.run.project_workflows
         assert config["filter"]["trim"]["fastp"]["params"] == parameter
         assert config["libprep_selection"]["sha256"] == cfg.run.libprep_config.sha256
         generated.append(config)

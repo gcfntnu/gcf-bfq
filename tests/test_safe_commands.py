@@ -423,7 +423,11 @@ def test_workflow_commands_keep_config_values_as_single_arguments(tmp_path, monk
             pipeline="rnaseq",
         ),
     )
-    check_call = Mock()
+
+    def write_config(_command, cwd):
+        (cwd / "config.yaml").write_text("workflow: rnaseq\n")
+
+    check_call = Mock(side_effect=write_config)
     run_logged_command = Mock()
     monkeypatch.setattr(afterFastq, "get_project_names", Mock(return_value={project}))
     monkeypatch.setattr(afterFastq, "get_project_dirs", Mock(return_value=set()))
