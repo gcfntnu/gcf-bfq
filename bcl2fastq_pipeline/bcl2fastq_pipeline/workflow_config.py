@@ -166,9 +166,6 @@ def select_workflow(cfg, project=None):
             context.workflow_selection = capture_config(cfg).select(
                 context.libprep, context.effective_read_geometry
             )
-        context.pipeline = context.workflow_selection.workflow
-        cfg.run.project_workflows[project] = context.pipeline
-        cfg.run.pipeline = context.pipeline
         log.info(
             "Project %s libprep selection: %s", project, context.workflow_selection.diagnostics()
         )
@@ -177,7 +174,6 @@ def select_workflow(cfg, project=None):
         snapshot = capture_config(cfg)
         selection = snapshot.select(cfg.run.libprep, find_read_geometry([cfg.output_path]))
         cfg.run.workflow_selection = selection
-    cfg.run.pipeline = cfg.run.workflow_selection.workflow
     log.info("Libprep selection: %s", json.dumps(cfg.run.workflow_selection.diagnostics()))
     return cfg.run.workflow_selection
 
@@ -191,6 +187,18 @@ def _checked_workflow(workflow, source):
     return workflow
 
 
+def read_project_workflow(path):
+    """Read the effective analysis selected by a successfully generated project."""
+    try:
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        raise LibprepConfigError(
+            f"Cannot read project workflow from {path}: {error}. "
+            "Restore the original project configuration or restart from analysis."
+        ) from error
+    return _checked_workflow(config.get("workflow") if isinstance(config, dict) else None, path)
+
+
 def workflow_from_projects(cfg, projects):
     """Recover older state from actual generated configs, never from current /opt."""
     workflows = set()
@@ -198,15 +206,7 @@ def workflow_from_projects(cfg, projects):
     work_root = Path(os.environ.get("TMPDIR", "/bfq-tmp"))
     for project in sorted(projects):
         path = work_root / f"{project}_{run_date}" / "config.yaml"
-        try:
-            config = yaml.safe_load(path.read_text(encoding="utf-8"))
-            workflow = _checked_workflow(config.get("workflow"), path)
-        except (OSError, ValueError, AttributeError, yaml.YAMLError) as error:
-            raise LibprepConfigError(
-                f"Cannot recover completed analysis workflow from {path}: {error}. "
-                "Restore the original project config.yaml or restart from analysis."
-            ) from error
-        workflows.add(workflow)
+        workflows.add(read_project_workflow(path))
     if len(workflows) != 1:
         raise LibprepConfigError(
             f"Cannot recover one completed analysis workflow for {cfg.run.run_id}: "

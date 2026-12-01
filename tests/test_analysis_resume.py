@@ -1,5 +1,6 @@
 """Resume safety and orchestration without scientific tools or operational data."""
 
+import csv
 import json
 import logging
 import shutil
@@ -14,6 +15,7 @@ import yaml
 
 from bcl2fastq_pipeline.state import ExecutionLeaseError, FlowcellStateStore, StateConflictError
 from configmaker.configmaker import SEQUENCERS
+from configmaker.project_config import custom_config_rows
 from openpyxl import load_workbook
 from support.fixtures import RUN_ID, completed_state, configured_bfq, write_fastq, write_inputs
 
@@ -49,6 +51,9 @@ def prepared(tmp_path, monkeypatch):
     config = {
         "project_id": [PROJECT],
         "workflow": "singlecell",
+        "quant": {"method": "retained"},
+        "future": {"level": 2},
+        "project_notes": "Retained\n[upload:SYN001]",
         "samples": {
             "sample": {
                 "Sample_ID": "sample",
@@ -221,7 +226,11 @@ def test_held_resume_waits_and_release_keeps_repaired_workdir(prepared, monkeypa
 def test_resume_skips_regeneration_and_refreshes_delivery_copies(prepared, monkeypatch, gpu):
     monkeypatch.setenv("BFQ_GPU", gpu)
     cfg, store, output, work = prepared
-    context = analysis_resume.inspect(store.read(RUN_ID))
+    with (output / "SampleSheet.csv").open("a", newline="") as stream:
+        csv.writer(stream).writerows(custom_config_rows(PROJECT, "quant: {method: new_setting}"))
+    queued = queue()
+    context = queued["restart_request"]["analysis_resume"]
+    assert yaml.safe_load((work / "config.yaml").read_bytes())["quant"]["method"] == "retained"
     cfg.run.pipeline = "singlecell"
     before = bytes_and_times(work)
     subprocess = Mock(side_effect=AssertionError("configmaker must not run"))

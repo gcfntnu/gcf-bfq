@@ -6,20 +6,26 @@ are real and use only generated synthetic inputs.
 """
 
 import copy
+import csv
 import gzip
 import hashlib
 import json
 import logging
+import subprocess
+import sys
 import tarfile
 
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+import yaml
 
 from bcl2fastq_pipeline.state import FlowcellStateStore, StateConflictError, new_state
 from configmaker.configmaker import SEQUENCERS
+from configmaker.project_config import custom_config_rows
 from flowcell_manager import flowcell_manager as manager
+from openpyxl import load_workbook
 from test_project_preflight import pair
 
 from bcl2fastq_pipeline import (
@@ -169,6 +175,9 @@ def execution(tmp_path, monkeypatch):
         assert work != Path(workdirs[B]["path"])
         work.mkdir(parents=True)
         (work / "config.yaml").write_text("workflow: synthetic-beta\noriginal: false\n")
+        cfg.run.pipeline = cfg.run.project_workflows[B] = workflow_config.read_project_workflow(
+            work / "config.yaml"
+        )
         (work / "Snakefile").write_text("# corrected synthetic workflow\n")
         (work / "data").mkdir()
         (work / "data" / "fastq").symlink_to(cfg.output_path / B, target_is_directory=True)
@@ -327,3 +336,70 @@ def test_failed_scoped_execution_retains_both_prior_successes(execution, monkeyp
             manager.rerun_flowcell(
                 flowcell=RUN, from_stage="finalization", projects=[B], force=True
             )
+
+
+def test_protected_override_blocks_scoped_queue_before_cleanup(execution):
+    _cfg, _source, output, store, *_ = execution
+    with (output / f"SampleSheet_{B}.csv").open("a", newline="") as stream:
+        csv.writer(stream).writerows([["[CustomConfig]"], [B, "project_id: forbidden"]])
+    before = tree_identity(output)
+    state = store.state_path(RUN).read_bytes()
+    with pytest.raises(preflight.PreflightValidationError, match=r"project_id"):
+        manager.rerun_flowcell(flowcell=RUN, from_stage="analysis", projects=[B], force=True)
+    assert tree_identity(output) == before
+    assert store.state_path(RUN).read_bytes() == state
+
+
+def test_scoped_analysis_regenerates_scientific_config_from_curated_inputs(execution, monkeypatch):
+    cfg, source, output, store, *_ = execution
+    with (output / f"SampleSheet_{B}.csv").open("a", newline="") as stream:
+        csv.writer(stream).writerows(
+            custom_config_rows(
+                B, "workflow: metagenome\nquant: {method: curated}\nfuture: {level: 2}"
+            )
+        )
+    form = output / f"{B}_Sample-Submission-Form.xlsx"
+    book = load_workbook(form)
+    book.create_sheet("Project Notes")["A1"] = "Curated\n[upload:SYN002]"
+    book.save(form)
+    reads = [{"IsIndexedRead": False, "NumCycles": 75}] * 2
+    (output / "Stats/Stats.json").write_text(
+        json.dumps({"ReadInfosForLanes": [{"ReadInfos": reads}]})
+    )
+    manifest = output / f"md5sum_{B}_fastq.txt"
+    fastq = output / B / "beta_R1.fastq.gz"
+    before = identity(fastq)[:2], identity(manifest)[:2]
+    manager.rerun_flowcell(flowcell=RUN, from_stage="analysis", projects=[B], force=True)
+    cfg.run.begin(source, cfg.static.paths)
+    monkeypatch.setattr(afterFastq, "analysis_steps", lambda: afterFastq.full_align(cfg))
+
+    def installed_configmaker(command, cwd):
+        assert command[1] == "/opt/conda/bin/configmaker.py"
+        subprocess.run(
+            [sys.executable, "-m", "configmaker.configmaker", *command[2:]], cwd=cwd, check=True
+        )
+
+    def scientific_stub(_command, cwd, log_path):
+        config = yaml.safe_load((cwd / "config.yaml").read_bytes())
+        assert config["project_id"] == [B]
+        assert config["workflow"] == cfg.run.project_workflows[B] == "metagenome"
+        assert config["libprep_selection"]["workflow"] == "synthetic-beta"
+        assert "metagenome/metagenome.smk" in (cwd / "Snakefile").read_text()
+        assert config["quant"]["method"] == "curated"
+        assert config["project_notes"] == "Curated\n[upload:SYN002]"
+        assert config["future"] == {"level": 2}
+        report_dir = cwd / "data/tmp" / config["workflow"] / "bfq"
+        report_dir.mkdir(parents=True)
+        (report_dir / f"multiqc_{B}.html").write_text("synthetic")
+        (report_dir / ".multiqc_config.yaml").write_text("{}")
+        (cwd / "data/tmp/sample_info.tsv").write_text("synthetic")
+
+    monkeypatch.setenv("SINGULARITY_CACHEDIR", str(cfg.static.paths.analysis_dir / "cache"))
+    monkeypatch.setattr(afterFastq.subprocess, "check_call", installed_configmaker)
+    monkeypatch.setattr(afterFastq, "run_logged_command", scientific_stub)
+    cli._run_state_backed_flowcell(cfg, store, logging.getLogger(__name__), prepare=True)
+    state = store.read(RUN)
+    assert state["status"] == "completed", state["last_error"]
+    assert (identity(fastq)[:2], identity(manifest)[:2]) == before
+    with tarfile.open(output / "provenance" / f"{B}_analysis.tar.gz") as snapshot:
+        assert yaml.safe_load(snapshot.extractfile("config.yaml"))["quant"]["method"] == "curated"

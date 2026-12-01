@@ -149,6 +149,8 @@ def test_different_project_workflows_receive_independent_pairs_and_snapshot(tmp_
         write_fastq(output / project / f"sample-{project}_R1.fastq.gz")
     commands = []
 
+    effective = dict(zip(PROJECTS, ("metagenome", "default"), strict=True))
+
     def configmaker(cmd, cwd):
         project = cmd[cmd.index("-p") + 1]
         context = cfg.run.project_configs[project]
@@ -159,6 +161,8 @@ def test_different_project_workflows_receive_independent_pairs_and_snapshot(tmp_
             Path(cmd[cmd.index("--libprep-config") + 1]).read_bytes()
             == cfg.run.libprep_config.content
         )
+        assert project not in cfg.run.project_workflows
+        (cwd / "config.yaml").write_text(f"workflow: {effective[project]}\n")
         commands.append(cmd)
         # An edit to the authoritative config must not affect the next project.
         authoritative.write_text("invalid: [")
@@ -175,7 +179,7 @@ def test_different_project_workflows_receive_independent_pairs_and_snapshot(tmp_
     monkeypatch.setattr(afterFastq, "run_logged_command", snakemake)
     workdirs = afterFastq.full_align(cfg)
     assert set(workdirs) == set(PROJECTS)
-    assert cfg.run.project_workflows == dict(zip(PROJECTS, ("rnaseq", "default"), strict=True))
+    assert cfg.run.project_workflows == effective
     assert len(commands) == 2
     assert all((output / f"multiqc_{p}_260918.html").read_text() == p for p in PROJECTS)
 

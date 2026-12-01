@@ -96,6 +96,7 @@ def test_bcl_convert_keeps_dynamic_paths_as_single_arguments(
 def test_demultiplex_failure_raises_with_log_tail(tmp_path, monkeypatch):
     flowcell_path = tmp_path / "flowcell"
     (flowcell_path / "InterOp").mkdir(parents=True)
+    (flowcell_path / "SampleSheet.csv").write_text("[Data]\n")
     output_path = tmp_path / "output"
     output_path.mkdir()
     log_dir = tmp_path / "logs"
@@ -137,6 +138,7 @@ def test_demultiplex_failure_raises_with_log_tail(tmp_path, monkeypatch):
 def test_bcl2fastq_barcode_collision_retry_is_preserved(tmp_path, monkeypatch):
     flowcell_path = tmp_path / "flowcell"
     (flowcell_path / "InterOp").mkdir(parents=True)
+    (flowcell_path / "SampleSheet.csv").write_text("[Data]\n")
     output_path = tmp_path / "output"
     output_path.mkdir()
     log_dir = tmp_path / "logs"
@@ -182,6 +184,7 @@ def test_bcl2fastq_barcode_collision_retry_is_preserved(tmp_path, monkeypatch):
 def test_force_bcl2fastq_ignores_legacy_executable_setting(tmp_path, monkeypatch):
     flowcell_path = tmp_path / "flowcell"
     (flowcell_path / "InterOp").mkdir(parents=True)
+    (flowcell_path / "SampleSheet.csv").write_text("[Data]\n")
     output_path = tmp_path / "output"
     output_path.mkdir()
     log_dir = tmp_path / "logs"
@@ -420,7 +423,11 @@ def test_workflow_commands_keep_config_values_as_single_arguments(tmp_path, monk
             pipeline="rnaseq",
         ),
     )
-    check_call = Mock()
+
+    def write_config(_command, cwd):
+        (cwd / "config.yaml").write_text("workflow: rnaseq\n")
+
+    check_call = Mock(side_effect=write_config)
     run_logged_command = Mock()
     monkeypatch.setattr(afterFastq, "get_project_names", Mock(return_value={project}))
     monkeypatch.setattr(afterFastq, "get_project_dirs", Mock(return_value=set()))

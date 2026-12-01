@@ -546,12 +546,10 @@ def full_align(cfg, *, resume=None):
         project_scheduling.record_start(cfg, "analysis", p)
         if not resume and cfg.run.project_configs:
             selection = select_workflow(cfg, p)
-        pipeline = resume["projects"][p]["workflow"] if resume else selection.workflow
-        cfg.run.project_workflows[p] = pipeline
-        cfg.run.pipeline = pipeline
         analysis_dir = workflow_config.project_workdir(cfg, p)
         if resume:
             entry = resume["projects"][p]
+            pipeline = entry["workflow"]
             analysis_dir = Path(entry["identity"]["path"])
             workdirs[p] = entry["identity"]
             log.info("Resuming retained analysis in %s", analysis_dir)
@@ -598,12 +596,11 @@ def full_align(cfg, *, resume=None):
             if project_config is None and getattr(cfg.run, "input_selection", None) is not None:
                 project_config = ProjectConfig(
                     p,
-                    cfg.run.sample_sheet,
-                    cfg.run.sample_submission_form,
+                    cfg.run.input_selection.sample_sheet,
+                    cfg.run.input_selection.submission_form,
                     dict(cfg.run.custom),
                     tuple(selection.read_geometry),
                     selection,
-                    pipeline,
                 )
                 cfg.run.project_configs[p] = project_config
             if project_config:
@@ -651,9 +648,15 @@ def full_align(cfg, *, resume=None):
             if (analysis_dir / "data/raw/fastq").exists():
                 cmd.append("--skip-create-fastq-dir")
             subprocess.check_call(cmd, cwd=analysis_dir)
+            pipeline = workflow_config.read_project_workflow(analysis_dir / "config.yaml")
             discovery_summary = analysis_dir / "configmaker.analysis-summary.json"
             if discovery_summary.is_file():
                 shutil.copy2(discovery_summary, cfg.output_path / f"configmaker-analysis-{p}.json")
+
+        cfg.run.pipeline = pipeline
+        cfg.run.project_workflows[p] = pipeline
+        if p in cfg.run.project_configs:
+            cfg.run.project_configs[p].pipeline = pipeline
 
         # run snakemake pipeline
         lifecycle = getattr(cfg.run, "project_lifecycle", None)
