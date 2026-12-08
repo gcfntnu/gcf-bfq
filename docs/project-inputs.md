@@ -112,3 +112,35 @@ both scoped analysis and scoped conversion corrections while verifying the
 retained project's bytes and timestamps. Candidate image/source identities and
 actual performed integration checks belong in the implementing PR; raw facility
 data and operational records remain private.
+
+### Pre-run planning interface
+
+`bcl2fastq_pipeline.planning.plan_flowcell(project_sheets, profiles_path=path,
+libprep_config=path, run_info=None)` accepts a mapping of project IDs to clean
+CSV paths. API 1 returns the shared findings, exact sheet/configuration
+identities and the BFQ converter passes. A needs_input result names a missing
+planning prerequisite. An informational physical_checks finding identifies
+checks deferred until acquisition even when the planned sheets are compatible.
+This path only reads explicit inputs. Operational preflight retains its existing
+workbook, run identity, state and physical-geometry requirements.
+
+### Scientific settings and project notes
+
+Effective curated SampleSheets may carry one `[CustomConfig]` record containing a single CSV field with the YAML mapping.
+Every project on the sheet receives that mapping. Separate project sheets in the same
+flowcell can carry distinct mappings. The shared gcf-tools validator checks it during planning and preflight.
+ConfigMaker applies the accepted YAML at its ordinary paths and reads optional
+multiline `Project Notes!A1` from the paired workbook. Notes and upload tags
+remain text. Conversion uses a backend-specific sheet. The original analysis
+metadata stays with the project. Historical sheets without either addition
+continue to work.
+
+For server acceptance, export two same-kit projects from the cleaner, each
+with its own notes. Give A a `quant.method` override and a new scientific key,
+then replace A’s CSV with a corrected index. Compare both saved previews with
+the generated project configs and run the deployed converter with that bundle.
+Check its derived sheet and project FASTQs for the corrected assignment.
+Reject a `project_id` replacement before cleanup. Rerun only A from analysis
+using curated inputs, verify the selected settings and notes, and compare both
+FASTQs, MD5 manifests and B’s prior analysis snapshot. Exercise explicit
+`--resume` after editing the retained config and verify the retained bytes.

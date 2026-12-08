@@ -1,5 +1,6 @@
 """Resume safety and orchestration without scientific tools or operational data."""
 
+import csv
 import json
 import logging
 import shutil
@@ -13,6 +14,8 @@ import pytest
 import yaml
 
 from bcl2fastq_pipeline.state import ExecutionLeaseError, FlowcellStateStore, StateConflictError
+from configmaker.configmaker import SEQUENCERS
+from configmaker.project_config import custom_config_rows
 from openpyxl import load_workbook
 from support.fixtures import RUN_ID, completed_state, configured_bfq, write_fastq, write_inputs
 
@@ -48,6 +51,9 @@ def prepared(tmp_path, monkeypatch):
     config = {
         "project_id": [PROJECT],
         "workflow": "singlecell",
+        "quant": {"method": "retained"},
+        "future": {"level": 2},
+        "project_notes": "Retained\n[upload:SYN001]",
         "samples": {
             "sample": {
                 "Sample_ID": "sample",
@@ -170,6 +176,19 @@ def test_active_lease_not_bypassed_by_force(prepared):
         queue()
 
 
+def test_unknown_sequencer_blocks_resume_without_mutating_workdir_or_state(prepared, monkeypatch):
+    _cfg, store, output, work = prepared
+    monkeypatch.delitem(SEQUENCERS, RUN_ID.split("_")[1])
+    before = bytes_and_times(work), bytes_and_times(output), store.state_path(RUN_ID).read_bytes()
+    with pytest.raises(preflight.PreflightValidationError, match="SEQUENCERS"):
+        queue()
+    assert (
+        bytes_and_times(work),
+        bytes_and_times(output),
+        store.state_path(RUN_ID).read_bytes(),
+    ) == before
+
+
 def test_held_resume_waits_and_release_keeps_repaired_workdir(prepared, monkeypatch):
     cfg, store, output, work = prepared
     manager.control_projects(command="hold", flowcell=RUN_ID, projects=[PROJECT], reason="Review")
@@ -207,7 +226,11 @@ def test_held_resume_waits_and_release_keeps_repaired_workdir(prepared, monkeypa
 def test_resume_skips_regeneration_and_refreshes_delivery_copies(prepared, monkeypatch, gpu):
     monkeypatch.setenv("BFQ_GPU", gpu)
     cfg, store, output, work = prepared
-    context = analysis_resume.inspect(store.read(RUN_ID))
+    with (output / "SampleSheet.csv").open("a", newline="") as stream:
+        csv.writer(stream).writerows(custom_config_rows("quant: {method: new_setting}"))
+    queued = queue()
+    context = queued["restart_request"]["analysis_resume"]
+    assert yaml.safe_load((work / "config.yaml").read_bytes())["quant"]["method"] == "retained"
     cfg.run.pipeline = "singlecell"
     before = bytes_and_times(work)
     subprocess = Mock(side_effect=AssertionError("configmaker must not run"))

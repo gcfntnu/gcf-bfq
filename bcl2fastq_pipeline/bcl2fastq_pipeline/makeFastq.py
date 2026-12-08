@@ -226,13 +226,16 @@ def bcl2fq():
     )
     force_bcl2fastq = os.environ.get("FORCE_BCL2FASTQ", None)
 
+    converter_sheet, version = demultiplexing.legacy_converter_sheet(
+        cfg.run.sample_sheet, cfg.output_path
+    )
     if force_bcl2fastq:
         bcl2fastq_opts = cfg.static.commands["bcl2fastq_options"]
         cmd = ["bcl2fastq", *shlex.split(bcl2fastq_opts)]
         cmd.extend(
             [
                 "--sample-sheet",
-                str(cfg.run.sample_sheet),
+                str(converter_sheet),
                 "-o",
                 str(cfg.output_path),
                 "-R",
@@ -251,14 +254,14 @@ def bcl2fq():
             "--output-directory",
             str(cfg.output_path),
             "--sample-sheet",
-            str(cfg.run.sample_sheet),
+            str(converter_sheet),
             "--bcl-sampleproject-subdirectories",
             "true",
             *shlex.split(
                 cfg.static.commands.get("bcl-convert_options", "--no-lane-splitting true")
             ),
         ]
-        if not multi_pair or cfg.run.demultiplexing_plan["sample_sheet_version"] == 1:
+        if version == 1:
             # 4.2.4 aborts when legacy stats are requested for a v2 sheet.
             cmd.extend(["--output-legacy-stats", "true"])
         bcl_done = ["bcl-convert", image_version("bcl-convert")]

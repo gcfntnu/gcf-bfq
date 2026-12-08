@@ -19,7 +19,7 @@ delivery failures remain separate from processing failures.
 | Configuration | `config.py` | `StaticConfig` plus mutable `RunContext`, held by a process-wide `PipelineConfig` singleton. `tests/test_config.py`. |
 | Discovery and inventory | `findFlowCells.py`, `cli.py: candidate_flowcells` | Run selection, curated input preparation, explicit restored-FASTQ/legacy handling, compatibility inventory updates. `tests/test_state_integration.py`. |
 | Persistent state and locking | `state.py` | Schema validation, atomic state updates, per-run execution lease, attempts, restart state and notification records. `tests/test_state.py`, `tests/test_notification_state.py`. |
-| Input validation | `preflight.py` | Resolve effective inputs and call shared `gcf-tools` validation before demultiplexing/analysis. `tests/test_input_preflight.py`. |
+| Input validation | `preflight.py`, `sequencer.py` | Resolve effective inputs, require a known instrument from configmaker's registry, and call shared `gcf-tools` validation before demultiplexing/analysis. `tests/test_input_preflight.py`, `tests/test_sequencer.py`. |
 | Stage orchestration | `cli.py: _run_state_backed_flowcell` | Run the four restart boundaries; commit processing outcomes separately from notification delivery. `tests/test_notification_integration.py`, `tests/test_early_qc_integration.py`. |
 | Project scheduling and completion | `project_scheduling.py`, `initial_holds.py`, `project_holds.py`, `project_lifecycle.py`, `project_corrections.py` | Freeze decimal priorities, seed optional default-false SampleSheet holds once, serialize persistent controls with project stage starts, admit released batches, commit project analysis/delivery independently and recover partial publication. `tests/test_project_scheduling.py`, `tests/test_initial_holds.py`, `tests/test_project_holds.py`, `tests/test_project_lifecycle.py`. |
 | Demultiplexing and corrections | `makeFastq.py`, `index_corrections.py`, `index_sequences.py` | Conversion selection, FASTQ naming and explicit index-orientation corrections. `tests/test_index_cli.py`, `tests/test_index_corrections.py`. |
@@ -146,6 +146,7 @@ Use the relevant existing guide to specify the remaining manual integration:
 | Analysis email size and attachment omission | [Report email size policy and server checks](report-email-size.md) |
 | Index corrections and conversion | [Index orientation checks](index-orientation-integration-tests.md) |
 | Early QC and notifications | [Early sequencing QC checks](early-sequencing-qc-integration-tests.md) |
+| Analysis filtering metrics and cutadapt reports | [Analysis QC contract and server checks](analysis-qc.md) |
 | Snapshot lifecycle | [Analysis snapshot checks](analysis-snapshot-integration-tests.md) |
 | FASTQ removal/archive prerequisites | [Cleanup checks](clean-fastqs-integration-tests.md) |
 | Project listing, search and CLI inventory | [Row/filter contract](project-listing.md), [search checks](flowcell-search-integration-tests.md) |
