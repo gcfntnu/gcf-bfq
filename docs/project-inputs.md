@@ -126,8 +126,9 @@ workbook, run identity, state and physical-geometry requirements.
 
 ### Scientific settings and project notes
 
-Effective curated SampleSheets may carry one project-scoped `[CustomConfig]`
-record. The shared gcf-tools validator checks it during planning and preflight.
+Effective curated SampleSheets may carry one `[CustomConfig]` record containing a single CSV field with the YAML mapping.
+Every project on the sheet receives that mapping. Separate project sheets in the same
+flowcell can carry distinct mappings. The shared gcf-tools validator checks it during planning and preflight.
 ConfigMaker applies the accepted YAML at its ordinary paths and reads optional
 multiline `Project Notes!A1` from the paired workbook. Notes and upload tags
 remain text. Conversion uses a backend-specific sheet. The original analysis

@@ -1,3 +1,3 @@
 # Immutable companion baseline for project-paired validation, scientific overrides and workbook notes (tools #109).
 # Production Docker builds deliberately continue selecting the production branch.
-gcf-tools @ https://github.com/gcfntnu/gcf-tools/archive/db648ae3e8bd7c008146d53622506ca5ec4c1be0.zip
+gcf-tools @ https://github.com/gcfntnu/gcf-tools/archive/41ef979313b5f3ecb7238f8042e01a5d1d28c144.zip

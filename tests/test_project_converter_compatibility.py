@@ -46,7 +46,7 @@ def test_v2_converter_keeps_sample_id_names_and_retains_original_sample_names(
     )
     second = pair(output, PROJECTS[1], index="CCCCCCCC")
     with first.sample_sheet.open("a", newline="") as stream:
-        csv.writer(stream).writerows(custom_config_rows(PROJECTS[0], "future: {field: true}"))
+        csv.writer(stream).writerows(custom_config_rows("future: {field: true}"))
     original = first.sample_sheet.read_bytes()
     cfg.run.input_selection = SimpleNamespace(pairs=(first, second))
     commands = []
@@ -114,7 +114,7 @@ def test_single_pair_conversion_passes_derived_sheet_and_preserves_analysis_meta
         )
     base = selected.sample_sheet.read_bytes()
     with selected.sample_sheet.open("a", newline="") as stream:
-        csv.writer(stream).writerows(custom_config_rows(PROJECTS[0], 'future: {label: "one,two"}'))
+        csv.writer(stream).writerows(custom_config_rows('future: {label: "one,two"}'))
     original = selected.sample_sheet.read_bytes()
     calls = []
     monkeypatch.setattr(makeFastq, "image_version", lambda *_: "synthetic")
