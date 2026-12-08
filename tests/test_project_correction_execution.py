@@ -341,7 +341,7 @@ def test_failed_scoped_execution_retains_both_prior_successes(execution, monkeyp
 def test_protected_override_blocks_scoped_queue_before_cleanup(execution):
     _cfg, _source, output, store, *_ = execution
     with (output / f"SampleSheet_{B}.csv").open("a", newline="") as stream:
-        csv.writer(stream).writerows([["[CustomConfig]"], [B, "project_id: forbidden"]])
+        csv.writer(stream).writerows([["[CustomConfig]"], ["project_id: forbidden"]])
     before = tree_identity(output)
     state = store.state_path(RUN).read_bytes()
     with pytest.raises(preflight.PreflightValidationError, match=r"project_id"):
@@ -354,9 +354,7 @@ def test_scoped_analysis_regenerates_scientific_config_from_curated_inputs(execu
     cfg, source, output, store, *_ = execution
     with (output / f"SampleSheet_{B}.csv").open("a", newline="") as stream:
         csv.writer(stream).writerows(
-            custom_config_rows(
-                B, "workflow: metagenome\nquant: {method: curated}\nfuture: {level: 2}"
-            )
+            custom_config_rows("workflow: metagenome\nquant: {method: curated}\nfuture: {level: 2}")
         )
     form = output / f"{B}_Sample-Submission-Form.xlsx"
     book = load_workbook(form)

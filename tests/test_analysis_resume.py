@@ -227,7 +227,7 @@ def test_resume_skips_regeneration_and_refreshes_delivery_copies(prepared, monke
     monkeypatch.setenv("BFQ_GPU", gpu)
     cfg, store, output, work = prepared
     with (output / "SampleSheet.csv").open("a", newline="") as stream:
-        csv.writer(stream).writerows(custom_config_rows(PROJECT, "quant: {method: new_setting}"))
+        csv.writer(stream).writerows(custom_config_rows("quant: {method: new_setting}"))
     queued = queue()
     context = queued["restart_request"]["analysis_resume"]
     assert yaml.safe_load((work / "config.yaml").read_bytes())["quant"]["method"] == "retained"
