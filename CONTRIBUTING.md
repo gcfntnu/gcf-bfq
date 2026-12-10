@@ -21,7 +21,9 @@ leaves on `bfq-dev`?** A self-contained fix or compatible
 improvement can branch from and target current `bfq-dev`. Give a known upstream
 regression priority for a verified fix or revert.
 
-Plan the delivery together when multiple issues are necessary for one usable outcome.
+When planning the board, look for issues that depend on each other. Issues in
+the same workflow can have independent PRs. For a shared delivery, agree on
+the outcome and PR targets before implementation.
 
 1. Use one tracking issue (an existing issue is fine). Name the outcome, who will
    verify it, the contributing issues and companion PRs, and what an operator
@@ -38,8 +40,8 @@ Plan the delivery together when multiple issues are necessary for one usable out
 For example, restoring `fm`'s ability to read an existing state file can land on
 its own. If a new analysis restart option needs coordinated changes to the
 manager preview, cleanup plan and execution, stage those pieces together.
-On a server fixture, verify that the restart rebuilds the outputs shown in the
-preview and preserves the FASTQs and their valid MD5 manifests.
+An operator must be able to trust that the preview describes what the restart
+will rebuild and which FASTQs and valid MD5 manifests it will preserve.
 
 ## Start a bounded task
 
@@ -133,13 +135,12 @@ suite, not proof of a server integration pass. The
 dedicated installed-command/recovery profile, its deterministic synthetic data,
 retained artifacts, and external boundaries.
 
-For operational behavior changes, select the applicable manual guide(s) from the
-architecture map and specify remaining real-server checks. A maintainer runs
-those checks on disposable operational data and inspects actual reports/results
-before merge into `bfq-dev`. Real notification delivery belongs to that explicitly arranged
-integration test. Documentation/tooling-only work should report the local evidence
-and whether any operational behavior changed, rather than invent a scientific
-integration result.
+If a claim needs real execution, say what the available checks leave open.
+Authors, reviewers and coordinating agents may recommend a server run in the issue
+or PR. Identify the question and the result that would answer it. A human maintainer
+decides whether and when to authorize the run and whether the merge should wait.
+Use the [server integration instructions](AGENTS.md#server-integration-operations)
+and relevant fixture guides to carry out an authorized run.
 
 ## PR and handoff
 
@@ -151,8 +152,8 @@ problem and resulting behavior first. A short handoff should include:
 - Compatibility constraints, affected files/interfaces and decisions relevant to
   concurrent work.
 - Dependency baseline or explicit override; exact check commands and results.
-- Remaining manual integration checks, known limitations and specific unresolved
-  questions. Separate observed failures from checks that were not run.
+- Known limitations, unresolved questions, and any server checks recommended or
+  requested. Distinguish observed failures from checks that have yet to run.
 
 Update documentation in the same PR as behavior it describes. Reference the
 tracking issue and component issue in PRs to a delivery branch. Use `Closes #NUMBER`
@@ -161,7 +162,7 @@ merge, verify that the linked issues closed. If a completed
 issue remains open, close it deliberately with the implementing PR and validation
 evidence once authorized.
 
-Feature review and relevant manual integration precede upstream merge. Promotion from
+Feature review precedes upstream merge. Promotion from
 `bfq-dev` to **`master`** is a separate deliberate PR, using a regular merge to
 preserve the shared history. Follow the existing [production policy](README.md#versions-and-production-updates)
 for image tags and builds; a successful local check does not merge, promote,

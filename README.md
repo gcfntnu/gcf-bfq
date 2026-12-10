@@ -111,8 +111,9 @@ bundled release:
 1. Choose the PR target when creating an issue branch, including through GitHub's
    **Development** section. Independent changes target `bfq-dev`. Issues needed
    for one delivery target its shared branch. See [Choosing a PR target](CONTRIBUTING.md#choosing-a-pr-target).
-2. Run the relevant automated and integration checks on the independent change or
-   assembled delivery, then merge its PR into `bfq-dev` and verify issue closure.
+2. Review the independent change or assembled delivery with its automated check
+   results. The maintainer decides whether to request a server run before merge.
+   After merging to `bfq-dev`, verify issue closure.
 3. When tested changes are ready for production, open a promotion PR from
    `bfq-dev` to `master` with a short summary of changes and testing. Review and
    merge it deliberately before building the production image. Use a regular
@@ -512,8 +513,8 @@ not per-project or summed worker CPU time. Notification retries preserve the sav
 completion snapshot; pre-upgrade pending notifications keep their original format.
 See [processing-time semantics and server checks](docs/processing-time-integration-tests.md).
 
-See [early sequencing QC verification](docs/early-sequencing-qc-integration-tests.md)
-for the server checks required before merge.
+The [early sequencing QC guide](docs/early-sequencing-qc-integration-tests.md)
+describes how to verify the report on the server.
 
 ### Undetermined FASTQ retention
 
@@ -552,8 +553,8 @@ from sample checksums, restored-FASTQ validation and delivered-FASTQ restoration
 requirements, including recognized paths in older cleanup records. Project
 FASTQs and valid project manifests remain authoritative. This automatic policy
 is separate from operator-initiated `clean-fastqs` for delivered project reads.
-See [Undetermined retention integration checks](docs/undetermined-fastqs-integration-tests.md)
-for the actual-layout checks required before merge.
+The [Undetermined retention checks](docs/undetermined-fastqs-integration-tests.md)
+cover the layout produced by each converter.
 
 ### Completion notifications and recovery
 
@@ -1195,8 +1196,8 @@ including paths recorded by older versions; new delivery archives exclude them.
 Alternatively, rerun from demultiplexing to regenerate reads from instrument data;
 a successful demultiplexing stage clears the old restoration requirement.
 
-See [clean-fastqs integration checks](docs/clean-fastqs-integration-tests.md) for
-server-side validation before merging.
+The [clean-fastqs guide](docs/clean-fastqs-integration-tests.md) describes
+server-side validation of cleanup and restoration.
 
 `archive` remains separate from pipeline finalization. It removes delivery data
 from the output tree while preserving canonical JSON state and retained

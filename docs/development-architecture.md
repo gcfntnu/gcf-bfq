@@ -133,7 +133,8 @@ imports for compatibility. The [operational scenarios](operational-scenarios.md)
 add deterministic paired data and installed-manager commands without replacing
 the detailed restart, notification and snapshot regression tests.
 
-Use the relevant existing guide to specify the remaining manual integration:
+Use these guides to scope a recommended or requested server check.
+The [contributor guide](../CONTRIBUTING.md#implement-and-verify) describes who decides when to run it.
 
 | Changed boundary | Operational reference / manual checks |
 | --- | --- |

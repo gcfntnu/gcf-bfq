@@ -224,9 +224,9 @@ by the documented runner. PR #142 records subsequent final-head CI evidence.
 
 ## Remaining manual integration
 
-Before merging an operational behavior change, select the applicable existing
-[server guides](development-architecture.md#choosing-verification) and explicitly
-arrange checks with disposable operational data:
+The [server guides](development-architecture.md#choosing-verification) cover
+questions outside the local scenarios. A maintainer can select the relevant
+checks for an authorized run on disposable operational data.
 
 - Real bcl-convert/bcl2fastq conversion, instrument metadata, index orientation,
   FASTQ naming/pairing and demultiplexing/checksum restart boundaries.
