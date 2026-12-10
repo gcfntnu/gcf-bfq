@@ -7,12 +7,11 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), the executable
 
 ## Task and checkout
 
-- Before branching, ask whether `bfq-dev` could support the result if every follow-up
-  were postponed. Independent fixes and complete, compatible changes target `bfq-dev`.
-  When several issues must land together, branch from and target their shared
-  `delivery/<outcome>` branch. Clarify an unclear outcome in the issue first.
-- Verify the assembled delivery against current `bfq-dev`, including the affected
-  server fixture for operational changes, before its PR merges upstream.
+- When planning the board or picking up an issue, identify which changes can stand
+  alone on `bfq-dev` and which need each other to deliver one usable outcome.
+  For coupled work, name the outcome in a tracking issue and target component
+  PRs at its `delivery/<outcome>` branch. Clarify an unclear outcome before branching.
+- Review the assembled delivery in one PR to current `bfq-dev`.
   Production promotion to `master` is a separate decision.
   See [Choosing a PR target](CONTRIBUTING.md#choosing-a-pr-target).
 - Use a separate checkout or worktree for each independent task. Keep its
@@ -57,11 +56,10 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), the executable
   commands when CLI/packaging changes. Do not mistake mocked external processing
   for validation of scientific outputs or the deployed container.
 - State the source/base revisions, changed behavior/interfaces, dependency
-  baseline or override, checks and results, limitations and remaining manual
-  server checks in the PR. Commit/push at logical checkpoints when authorized.
-- Manual operational integration is required before merging affected behavior into `bfq-dev`.
-  Merge, production promotion, deployment and issue closure are deliberate steps,
-  not effects of the test command. Verify issue closure after an authorized merge.
+  baseline or override, checks and results, and limitations in the PR.
+  Commit/push at logical checkpoints when authorized.
+- Treat merging, production promotion, deployment and issue closure as separate
+  decisions. Verify issue closure after an authorized merge.
 
 The issue #143 regression is an explicit exception to the prohibition on local
 workflow execution: `tests/test_resume_snakemake.py` runs only a tiny synthetic
@@ -95,6 +93,11 @@ contain no personal information, or cannot independently identify a person.
   project-specific configurations.
 
 ## Server integration operations
+
+Authors, reviewers and coordinating agents may recommend a server integration run.
+Explain what it would establish. A human maintainer decides whether and when to
+authorize the run and whether the merge should wait for its result.
+Treat fixture checklists from earlier deliveries as options for the current PR.
 
 Treat the server fixtures as a maintained integration-test harness: set up,
 execute the requested profile and its acceptance checks, then report results.

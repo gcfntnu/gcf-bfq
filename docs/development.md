@@ -51,7 +51,7 @@ anew; the check report records installed versions for diagnosis.
 
 To intentionally update the companion baseline, change its full commit in
 `requirements-dev.txt`, describe the required API/compatibility in the PR, rerun
-setup and `check all`, and arrange relevant integration. Do not use a moving branch
+setup and `check all`, and describe any remaining compatibility questions. Do not use a moving branch
 in this file. Production Docker builds still deliberately select production
 branches; development preparation does not install or execute `gcf-workflows`.
 
