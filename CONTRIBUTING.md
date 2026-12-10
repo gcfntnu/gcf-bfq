@@ -14,21 +14,46 @@ Use these references:
 | Operate BFQ, choose restart boundaries, build or promote production | [README](README.md) |
 | Understand the BFQ 2 operational baseline | [BFQ 2](docs/bfq2.md) |
 
+## Choosing a PR target
+
+**If every follow-up were postponed, could we support the state this change
+leaves on `bfq-dev`?** A self-contained fix or compatible
+improvement can branch from and target current `bfq-dev`. Give a known upstream
+regression priority for a verified fix or revert.
+
+Plan the delivery together when multiple issues are necessary for one usable outcome.
+
+1. Use one tracking issue (an existing issue is fine). Name the outcome, who will
+   verify it, the contributing issues and companion PRs, and what an operator
+   should be able to observe. If the outcome is unclear, agree on it before implementation.
+2. Create a short-lived `delivery/<outcome>` branch from current `bfq-dev`. Base
+   each component branch on it and target it with the component PR. Keep reviews small,
+   bring in upstream changes regularly, and exercise the first complete path early.
+3. Open one PR from the delivery branch to `bfq-dev`. Bring the candidate up to
+   date with upstream, review the combined diff, and run the applicable checks.
+   Record the revisions tested, any companion merge order, and acceptance results.
+   A known regression in a supported path blocks upstream merge. Production
+   promotion is a later decision.
+
+For example, restoring `fm`'s ability to read an existing state file can land on
+its own. If a new analysis restart option needs coordinated changes to the
+manager preview, cleanup plan and execution, stage those pieces together.
+On a server fixture, verify that the restart rebuilds the outputs shown in the
+preview and preserves the FASTQs and their valid MD5 manifests.
+
 ## Start a bounded task
 
 Read the issue and identify its intended behavior, relevant source/tests and
 compatibility constraints. Check existing PRs for overlapping files or interfaces.
-Record ownership and any dependency on another task in the issue or PR; a branch
-name alone is not a coordination record. Several closely related issues may
-share a branch when the task explicitly calls for one combined implementation.
+Record ownership, the chosen PR target and any dependency on another task in the issue or PR.
 
-Create a feature branch from current `origin/bfq-dev`, with a unique name that
-references the issue. Do not implement features directly on either long-lived
-branch. For an existing clone, an isolated worktree avoids changing its checkout:
+Create the issue branch from its chosen target in an isolated worktree.
+Set `pr_target` to the shared delivery branch for a component PR.
 
 ```bash
 git fetch origin
-git worktree add -b issues/NUMBER-short-description ../bfq-NUMBER origin/bfq-dev
+pr_target=bfq-dev  # For a component, use delivery/<outcome> here.
+git worktree add -b issues/NUMBER-short-description ../bfq-NUMBER "origin/$pr_target"
 cd ../bfq-NUMBER
 python3.11 scripts/dev.py setup
 python3.11 scripts/dev.py check fast
@@ -111,7 +136,7 @@ retained artifacts, and external boundaries.
 For operational behavior changes, select the applicable manual guide(s) from the
 architecture map and specify remaining real-server checks. A maintainer runs
 those checks on disposable operational data and inspects actual reports/results
-before merge. Real notification delivery belongs to that explicitly arranged
+before merge into `bfq-dev`. Real notification delivery belongs to that explicitly arranged
 integration test. Documentation/tooling-only work should report the local evidence
 and whether any operational behavior changed, rather than invent a scientific
 integration result.
@@ -119,7 +144,7 @@ integration result.
 ## PR and handoff
 
 Commit at logical checkpoints and push the issue branch so work survives a local
-session. Open the feature PR against **`bfq-dev`**, explaining the operational
+session. Open the feature PR against its chosen target, explaining the operational
 problem and resulting behavior first. A short handoff should include:
 
 - Issue(s), intended outcome, starting base commit and current source commit.
@@ -129,15 +154,14 @@ problem and resulting behavior first. A short handoff should include:
 - Remaining manual integration checks, known limitations and specific unresolved
   questions. Separate observed failures from checks that were not run.
 
-Update documentation in the same PR as behavior it describes. Use `Closes #NUMBER`
-for each issue the PR actually completes; use `Refs #NUMBER` for follow-up work.
-After merging, verify that the linked issues closed. GitHub closing-keyword
-behavior depends on the target/default branch, so an integration/promotion merge
-must not be assumed to have handled every issue automatically. If a completed
+Update documentation in the same PR as behavior it describes. Reference the
+tracking issue and component issue in PRs to a delivery branch. Use `Closes #NUMBER`
+in the PR to `bfq-dev` for each issue it actually completes. After the upstream
+merge, verify that the linked issues closed. If a completed
 issue remains open, close it deliberately with the implementing PR and validation
 evidence once authorized.
 
-Feature review and relevant manual integration precede merge. Promotion from
+Feature review and relevant manual integration precede upstream merge. Promotion from
 `bfq-dev` to **`master`** is a separate deliberate PR, using a regular merge to
 preserve the shared history. Follow the existing [production policy](README.md#versions-and-production-updates)
 for image tags and builds; a successful local check does not merge, promote,

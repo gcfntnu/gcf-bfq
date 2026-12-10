@@ -7,8 +7,14 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), the executable
 
 ## Task and checkout
 
-- Start bounded issue branches from current `bfq-dev`; feature PRs target
-  `bfq-dev`. `master` is production and receives a separate promotion PR.
+- Before branching, ask whether `bfq-dev` could support the result if every follow-up
+  were postponed. Independent fixes and complete, compatible changes target `bfq-dev`.
+  When several issues must land together, branch from and target their shared
+  `delivery/<outcome>` branch. Clarify an unclear outcome in the issue first.
+- Verify the assembled delivery against current `bfq-dev`, including the affected
+  server fixture for operational changes, before its PR merges upstream.
+  Production promotion to `master` is a separate decision.
+  See [Choosing a PR target](CONTRIBUTING.md#choosing-a-pr-target).
 - Use a separate checkout or worktree for each independent task. Keep its
   environment, cache, generated configuration, state and outputs under that
   checkout's `.dev/` or an invocation-owned temporary directory. Never share a
@@ -53,7 +59,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), the executable
 - State the source/base revisions, changed behavior/interfaces, dependency
   baseline or override, checks and results, limitations and remaining manual
   server checks in the PR. Commit/push at logical checkpoints when authorized.
-- Manual operational integration is required before merging affected behavior.
+- Manual operational integration is required before merging affected behavior into `bfq-dev`.
   Merge, production promotion, deployment and issue closure are deliberate steps,
   not effects of the test command. Verify issue closure after an authorized merge.
 

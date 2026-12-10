@@ -108,11 +108,11 @@ instructions. No release archive, release tag, or GitHub Release is required.
 Tested changes are promoted to `master` when ready, without waiting for a
 bundled release:
 
-1. Create an issue branch from current `bfq-dev` (including when using an issue's
-   **Development** section), and target its feature PR at `bfq-dev`. Link the issue
-   with `Closes #NUMBER` in the PR description. Verify the issue closes after
-   merging; if GitHub leaves it open, close it with a link to the merged PR.
-2. Run the relevant automated and integration checks, then merge the feature PR.
+1. Choose the PR target when creating an issue branch, including through GitHub's
+   **Development** section. Independent changes target `bfq-dev`. Issues needed
+   for one delivery target its shared branch. See [Choosing a PR target](CONTRIBUTING.md#choosing-a-pr-target).
+2. Run the relevant automated and integration checks on the independent change or
+   assembled delivery, then merge its PR into `bfq-dev` and verify issue closure.
 3. When tested changes are ready for production, open a promotion PR from
    `bfq-dev` to `master` with a short summary of changes and testing. Review and
    merge it deliberately before building the production image. Use a regular
