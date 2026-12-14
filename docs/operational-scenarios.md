@@ -96,7 +96,7 @@ conventions without making BFQ depend on another general-purpose testdata system
 | Orchestration | One real queued attempt through the daemon's existing core; the daemon scan loop is never started |
 | Analysis retention | Real workdir identification and tar snapshot preparation/publication/recovery, containing the synthetic workflow files |
 | Installed workflow revision | Declared `synthetic-unexecuted` provenance double avoids probing a facility `/opt/gcf-workflows`; BFQ package version remains real |
-| Configmaker process / scientific workflow | Declared doubles write labeled config, Snakefile, tiny report and sample-info output; the scientific programs never run |
+| Configmaker process / scientific workflow | The process double calls installed configmaker in-process with a synthetic kit. The workflow double copies the synthetic sample table and writes a tiny report. Scientific programs never run |
 | Report generation / delivery archive | Declared report double and 7za double; `.7za` files are labeled text placeholders, not usable 7z archives |
 | Archive checksum process | Double hashes the actual placeholder bytes in Python; FASTQ checksum handling remains real BFQ |
 | SMTP | Relay double accepts or raises a controlled failure; real message composition and durable delivery/retry logic remain active. Accepted messages are retained as `.eml` files |

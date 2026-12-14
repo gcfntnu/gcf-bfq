@@ -179,7 +179,10 @@ def _run_state_backed_flowcell(cfg, store, log, *, prepare=False):
                 store.start_stage(run_id, stage)
 
             try:
-                resume = (current.get("restart_request") or {}).get("analysis_resume")
+                request = current.get("restart_request") or {}
+                resume = request.get("analysis_resume")
+                if "analysis_resume" in request and (not isinstance(resume, dict) or not resume):
+                    raise StateConflictError("Malformed resume request. Preview and queue again.")
                 if stage in {"demultiplexing", "analysis"}:
                     result = preflight.run_preflight(cfg, store, stage)
                     if initial and not resume and not continuation:

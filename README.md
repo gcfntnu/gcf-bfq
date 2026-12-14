@@ -176,7 +176,7 @@ can differ from the analysis revision correctly recorded in the preserved report
 ### Resume analysis without resetting its workspace
 
 Use `fm rerun RUN_ID --from analysis --resume --dry-run` to preview reuse of
-existing owned analysis workdirs, then omit `--dry-run` to queue it. This preserves
+existing owned project format 1 workdirs, then omit `--dry-run` to queue it. This preserves
 local config/workflow repairs and `.snakemake` metadata; Snakemake chooses which
 jobs rerun. BFQ still completes report copying, reporting and finalization after
 a successful run or no-op. Curated inputs must validate and agree with retained
@@ -185,7 +185,11 @@ repairing well IDs. `--refresh-inputs` is incompatible with resume.
 
 See [analysis resume](docs/analysis-resume.md) for prerequisites, validation,
 provenance, limitations and manual integration checks. Without `--resume`, the
-existing invalidating analysis restart remains unchanged.
+analysis restart regenerates projects with current software and curated
+inputs, preserving FASTQs and valid manifests. Use it for older projects.
+The root `samples.tsv` supplies annotation text via `data/tmp/sample_info.tsv`
+to `<project>_samplesheet.tsv`. Read provenance is in the nested read sets in
+`config.yaml`.
 
 ### Retained analysis workdir snapshots
 
@@ -196,7 +200,7 @@ After successful finalization BFQ retains one archive per project at:
 ```
 
 This is the actual `<TMPDIR>/<project>_<run-date>` working tree, with **only its
-top-level `data/` entry excluded**. It includes `config.yaml`, the generated
+top-level `data/` entry excluded**. Current snapshots include `config.yaml`, `samples.tsv`, the generated
 `Snakefile`, `src/gcf-workflows` (including local edits and untracked files),
 hidden `.snakemake` logs/metadata, and any other files outside `data/`. Symlinks
 are stored as links; their targets are not traversed. Nested directories named

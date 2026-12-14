@@ -6,6 +6,7 @@ import smtplib
 import tarfile
 
 import pytest
+import yaml
 
 from openpyxl import load_workbook
 from support.operational import (
@@ -199,7 +200,13 @@ def test_restored_analysis_rerun_preserves_inputs_checksums_and_installed_querie
     assert len(scenario.manifest.read_text().splitlines()) == 2
     assert LABEL in scenario.archive.read_text()
     with tarfile.open(scenario.retained) as archive:
-        assert LABEL.encode() in archive.extractfile("Snakefile").read()
+        assert b"config.yaml" in archive.extractfile("Snakefile").read()
+        config = yaml.safe_load(archive.extractfile("config.yaml").read())
+        assert config["project_format"] == 1
+        assert config["samples"]["sample"]["read_sets"][0]["run"] == RUN_ID
+        delivered = (scenario.output / f"{PROJECT}_samplesheet.tsv").read_bytes()
+        assert b"group-curated" in delivered
+        assert archive.extractfile("samples.tsv").read() == delivered
         assert not any(name == "data" or name.startswith("data/") for name in archive.getnames())
 
     for arguments in (
@@ -399,7 +406,7 @@ def test_analysis_resume_preserves_repairs_and_finishes_after_manual_completion(
     assert doubles.count("configmaker-process") == 1
 
 
-@pytest.mark.parametrize("tamper", ["config", "workbook"])
+@pytest.mark.parametrize("tamper", ["config", "workbook", "tsv", "read_set", "legacy"])
 def test_resume_revalidates_at_execution_without_destructive_fallback(scenario, tamper):
     initialize(scenario)
     assert scenario.run_attempt()["status"] == "completed"
@@ -408,6 +415,17 @@ def test_resume_revalidates_at_execution_without_destructive_fallback(scenario, 
     if tamper == "config":
         config = work / "config.yaml"
         config.write_text(config.read_text() + "changed_after_queue: true\n")
+    elif tamper == "tsv":
+        sheet = work / "samples.tsv"
+        sheet.write_bytes(sheet.read_bytes().replace(b"group-curated", b"changed"))
+    elif tamper in {"read_set", "legacy"}:
+        config = work / "config.yaml"
+        data = yaml.safe_load(config.read_text())
+        if tamper == "legacy":
+            del data["project_format"]
+        else:
+            data["samples"]["sample"]["read_sets"][0]["reads"]["R1"].pop("md5")
+        config.write_text(yaml.safe_dump(data))
     else:
         (scenario.output / "Sample-Submission-Form.xlsx").unlink()
     before_work = snapshot(work)
