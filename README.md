@@ -196,8 +196,13 @@ to `<project>_samplesheet.tsv`. Read provenance is in the nested read sets in
 After successful finalization BFQ retains one archive per project at:
 
 ```text
-<outputDir>/<run-id>/provenance/<project>_analysis.tar.gz
+<outputDir>/<run-id>/provenance/<project>_<run-date>_analysis.tar.gz
 ```
+
+The run date is the part of the run ID before the first underscore, just as
+in the FASTQ and QC archive names. Snapshots from different dates can share a
+directory. When collecting the same project from multiple runs on the same
+date, keep separate run directories to avoid overwriting a file.
 
 This is the actual `<TMPDIR>/<project>_<run-date>` working tree, with **only its
 top-level `data/` entry excluded**. Current snapshots include `config.yaml`, `samples.tsv`, the generated
@@ -234,7 +239,10 @@ Replacement is atomic per project, not a simultaneous multi-project filesystem
 transaction.
 
 Reporting/finalization-only retries reuse a matching retained archive without
-rewriting it. If none exists, they use the recorded original workdir. New
+rewriting it, including older `<project>_analysis.tar.gz` files. Successful
+reanalysis retires the matching older file only after publishing the dated
+replacement. Use `fm status RUN_ID` to find the retained path.
+If no matching archive exists, BFQ uses the recorded original workdir. New
 analyses record its path and an ownership token in state and
 `.bfq-analysis.json` to detect reused workdirs (the existing project/date naming
 can collide between same-day flowcells). This marker is just lifecycle identity,
@@ -260,7 +268,9 @@ data prerequisites for rebuilding delivery archives.
 Inspect or extract into a separate directory:
 
 ```bash
-snapshot=/mnt/bfq/output/RUN_ID/provenance/GCF-2026-044_analysis.tar.gz
+run=260101_SYNTHETIC_0001_TEST
+project=GCF-2099-001
+snapshot="/mnt/bfq/output/$run/provenance/${project}_${run%%_*}_analysis.tar.gz"
 tar -tzf "$snapshot"
 inspect_dir=$(mktemp -d)
 tar -xzf "$snapshot" -C "$inspect_dir"
@@ -1251,8 +1261,9 @@ Each run is written below `<outputDir>/<run-id>`. Important products include:
 - `configmaker-analysis-<project>.json` records the samples actually discovered
   in FASTQs, separately from the planned input metadata.
 - `QC_<project>` workflow outputs and `QC_<project>_<date>.7za` archives.
-- `provenance/<project>_analysis.tar.gz`: latest successfully finalized analysis
-  working tree, excluding top-level `data/`; survives rerun and archive cleanup.
+- `provenance/<project>_<run-date>_analysis.tar.gz` holds the latest successfully
+  finalized analysis working tree, excluding top-level `data/`. It survives
+  rerun and archive cleanup.
 - A static/run configuration snapshot. Durable processing state is stored under `manager_dir`, not in this output tree.
 - `encryption.*` password files when `SensitiveData` is true.
 

@@ -268,7 +268,7 @@ def test_scoped_execution_preserves_completed_project_and_notification_independe
     assert {f"SampleSheet_{project}.csv" for project in (A, B)} <= {
         Path(item["path"]).name for item in checked
     }
-    with tarfile.open(output / "provenance" / f"{B}_analysis.tar.gz") as snapshot:
+    with tarfile.open(output / "provenance" / f"{B}_{DATE}_analysis.tar.gz") as snapshot:
         assert b"original: false" in snapshot.extractfile("config.yaml").read()
     correction = project_corrections.current(state)
     assert correction["status"] == "committed"
@@ -399,5 +399,5 @@ def test_scoped_analysis_regenerates_scientific_config_from_curated_inputs(execu
     state = store.read(RUN)
     assert state["status"] == "completed", state["last_error"]
     assert (identity(fastq)[:2], identity(manifest)[:2]) == before
-    with tarfile.open(output / "provenance" / f"{B}_analysis.tar.gz") as snapshot:
+    with tarfile.open(output / "provenance" / f"{B}_{DATE}_analysis.tar.gz") as snapshot:
         assert yaml.safe_load(snapshot.extractfile("config.yaml"))["quant"]["method"] == "curated"

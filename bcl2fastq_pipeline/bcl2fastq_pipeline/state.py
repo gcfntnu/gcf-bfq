@@ -556,6 +556,11 @@ def project_analysis_completed_at(state, project):
     return analysis["completed_at"]
 
 
+def _snapshot_metadata(snapshot):
+    """Keep transient publication details only in the live recovery record."""
+    return {k: v for k, v in snapshot.items() if k not in {"pending", "legacy_analysis_id"}}
+
+
 def _project_completion(state, project, completed_at):
     analysis = state["stages"]["analysis"]["metadata"]
     workflows = analysis.get("project_workflows") or {}
@@ -580,11 +585,9 @@ def _project_completion(state, project, completed_at):
         "workflow": workflow,
         **({"generation": progress["analysis"]["generation"]} if progress.get("analysis") else {}),
         "stages": stages,
-        "snapshot": {
-            key: copy.deepcopy(value)
-            for key, value in state.get("analysis_snapshots", {}).get(project, {}).items()
-            if key != "pending"
-        },
+        "snapshot": copy.deepcopy(
+            _snapshot_metadata(state.get("analysis_snapshots", {}).get(project, {}))
+        ),
     }
 
 
@@ -1044,7 +1047,7 @@ class FlowcellStateStore:
             }
             state["stages"]["finalization"]["metadata"].setdefault("analysis_snapshots", {})[
                 project
-            ] = {key: value for key, value in snapshot.items() if key != "pending"}
+            ] = _snapshot_metadata(snapshot)
             if snapshot["status"] == "available":
                 state.setdefault("analysis_snapshots", {})[project] = {
                     key: value for key, value in snapshot.items() if key != "status"
@@ -1524,8 +1527,7 @@ class FlowcellStateStore:
             )
             if snapshots is not None:
                 stage["metadata"]["analysis_snapshots"] = {
-                    project: {key: value for key, value in snapshot.items() if key != "pending"}
-                    for project, snapshot in snapshots.items()
+                    project: _snapshot_metadata(snapshot) for project, snapshot in snapshots.items()
                 }
                 retained = state.setdefault("analysis_snapshots", {})
                 for project, snapshot in snapshots.items():

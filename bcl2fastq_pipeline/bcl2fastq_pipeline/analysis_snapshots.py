@@ -26,8 +26,18 @@ DIRECTORY = PROVENANCE_DIR
 MARKER = ".bfq-analysis.json"
 
 
+def _project_date(run_id, project):
+    return f"{project}_{run_id.split('_', 1)[0]}"
+
+
 def workdir_path(run_id, project):
-    return Path(os.environ.get("TMPDIR", "/bfq-tmp")) / f"{project}_{run_id.split('_')[0]}"
+    return Path(os.environ.get("TMPDIR", "/bfq-tmp")) / _project_date(run_id, project)
+
+
+def _legacy_archive(root, project):
+    if not project or Path(project).name != project or project in {".", ".."}:
+        raise ValueError(f"Invalid snapshot project: {project!r}")
+    return root / f"{project}_analysis.tar.gz"
 
 
 def identify_workdir(workdir, run_id, project):
@@ -126,15 +136,16 @@ def prepare(state, projects):
     created = []
     try:
         for project in sorted(projects):
-            if Path(project).name != project or project in {".", ".."}:
-                raise ValueError(f"Invalid snapshot project: {project!r}")
+            legacy = _legacy_archive(root, project)
             analysis_id = _analysis_id(state, project)
-            target = root / f"{project}_analysis.tar.gz"
+            target = root / f"{_project_date(state['run_id'], project)}_analysis.tar.gz"
             retained = state.get("analysis_snapshots", {}).get(project)
+            previous = output / retained["archive"] if retained else None
             if (
                 retained
                 and retained["analysis_id"] == analysis_id
-                and _archive_matches(target, analysis_id)
+                and previous in (target, legacy)
+                and _archive_matches(previous, analysis_id)
             ):
                 results[project] = {"status": "available", **retained}
                 continue
@@ -160,11 +171,27 @@ def prepare(state, projects):
                 "archive": str(target.relative_to(output)),
                 "pending": str(candidate.relative_to(output)),
             }
+            if previous == legacy:
+                # Recovery needs the old identity until the dated replacement is durable.
+                results[project]["legacy_analysis_id"] = retained["analysis_id"]
         return results
     except BaseException:
         for path in created:
             path.unlink(missing_ok=True)
         raise
+
+
+def _retire_legacy_archive(root, project, analysis_id):
+    legacy = _legacy_archive(root, project)
+    try:
+        matches = _archive_matches(legacy, analysis_id)
+    except (tarfile.ReadError, EOFError):
+        matches = False
+    if matches:
+        legacy.unlink()
+        _sync_directory(root)
+    elif legacy.exists():
+        log.warning("Preserving unrecognized file at old snapshot path: %s", legacy)
 
 
 def recover(store, run_id):
@@ -190,9 +217,13 @@ def recover(store, run_id):
         elif not _archive_matches(target, record["analysis_id"]):
             raise RuntimeError(f"Committed analysis snapshot unavailable: {target}")
         _sync_directory(target.parent)
+        if record.get("legacy_analysis_id"):
+            _retire_legacy_archive(output / DIRECTORY, project, record["legacy_analysis_id"])
 
         def published(current):
-            del current["analysis_snapshots"][project]["pending"]
+            snapshot = current["analysis_snapshots"][project]
+            del snapshot["pending"]
+            snapshot.pop("legacy_analysis_id", None)
             return current
 
         store.mutate(run_id, published)

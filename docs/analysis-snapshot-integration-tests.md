@@ -1,7 +1,6 @@
 # Issue #124: retained analysis snapshot server tests
 
-Use branch `124-retain-analysis-workdir-archive` with the normal BFQ test image
-and mounts. No companion repository change or new dependency is required.
+Use the BFQ branch under test with the normal test image and mounts.
 The automated suite exercises actual tar creation and state/cleanup transitions;
 real Snakemake, 7-Zip, mounted storage permissions and production data volumes
 still need this server pass. Keep this PR unmerged until that pass is accepted.
@@ -24,13 +23,17 @@ still need this server pass. Keep this PR unmerged until that pass is accepted.
 3. After successful finalization, inspect the retained archive:
 
    ```bash
-   snapshot="/mnt/bfq/output/$run/provenance/${project}_analysis.tar.gz"
+   snapshot="/mnt/bfq/output/$run/provenance/${project}_${run%%_*}_analysis.tar.gz"
    tar -tzf "$snapshot"
    tar -xOzf "$snapshot" src/gcf-workflows/libprep.config
    tar -xOzf "$snapshot" config.yaml
    flowcell-manager status "$run"
    flowcell-manager show "$run"
    ```
+
+   Check that the state and filename agree and that the date matches the run
+   ID even when finalization happens later. For two runs of the same project
+   on different dates, verify that the two basenames differ.
 
    Expect `config.yaml`, `Snakefile`, the copied workflow tree, the untracked
    note, `.bfq-analysis.json` and `.snakemake/log/...`. No member should equal
@@ -77,7 +80,7 @@ workdir/data requirements; this feature does not recreate those missing data.
 2. Restore the workflow, give its local comment/note a new recognizable value,
    and queue a successful analysis rerun. Once finalized, the archive should
    contain the new value and have a new checksum. Exactly one public
-   `<project>_analysis.tar.gz` should exist for that project.
+   `<project>_<run-date>_analysis.tar.gz` should exist for that project.
 3. If practical, repeat with an unavailable test SMTP relay. Processing must
    remain completed and the new snapshot retained; only notification state
    should fail. Do not change production mail routing for this test.

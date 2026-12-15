@@ -23,35 +23,35 @@ def put(root, name, content="original"):
     return path
 
 
-def ready(tmp_path, monkeypatch, projects=(PROJECT,)):
-    cfg, source, output = configured_bfq(tmp_path)
+def ready(tmp_path, monkeypatch, projects=(PROJECT,), *, run_id=RUN_ID):
+    cfg, source, output = configured_bfq(tmp_path, run_id)
     output.mkdir()
     monkeypatch.setenv("TMPDIR", str(tmp_path / "work"))
     store = FlowcellStateStore(cfg.static.paths.manager_dir)
-    store.create(new_state(RUN_ID, source, output, origin="new", start_stage="analysis"))
-    store.begin_attempt(RUN_ID)
+    store.create(new_state(run_id, source, output, origin="new", start_stage="analysis"))
+    store.begin_attempt(run_id)
     workdirs = {}
     for project in projects:
-        work = snapshots.workdir_path(RUN_ID, project)
+        work = snapshots.workdir_path(run_id, project)
         put(work, "config.yaml")
         put(work, "Snakefile")
-        workdirs[project] = snapshots.identify_workdir(work, RUN_ID, project)
-    store.complete_stage(RUN_ID, "analysis", {"workdirs": workdirs})
-    store.start_stage(RUN_ID, "reporting")
-    store.complete_stage(RUN_ID, "reporting")
-    store.start_stage(RUN_ID, "finalization")
+        workdirs[project] = snapshots.identify_workdir(work, run_id, project)
+    store.complete_stage(run_id, "analysis", {"workdirs": workdirs})
+    store.start_stage(run_id, "reporting")
+    store.complete_stage(run_id, "reporting")
+    store.start_stage(run_id, "finalization")
     return cfg, store, output
 
 
-def commit(store, projects=(PROJECT,)):
-    results = snapshots.prepare(store.read(RUN_ID), projects)
-    store.complete_run(RUN_ID, list(projects), snapshots=results)
-    snapshots.recover(store, RUN_ID)
+def commit(store, projects=(PROJECT,), *, run_id=RUN_ID):
+    results = snapshots.prepare(store.read(run_id), projects)
+    store.complete_run(run_id, list(projects), snapshots=results)
+    snapshots.recover(store, run_id)
     return results
 
 
 def archive_path(output, project=PROJECT):
-    return output / "provenance" / f"{project}_analysis.tar.gz"
+    return output / "provenance" / f"{project}_260918_analysis.tar.gz"
 
 
 def read_member(output, member="config.yaml", project=PROJECT):
@@ -69,6 +69,92 @@ def reanalyze(store):
     store.start_stage(RUN_ID, "reporting")
     store.complete_stage(RUN_ID, "reporting")
     store.start_stage(RUN_ID, "finalization")
+
+
+def test_same_project_from_two_run_dates_can_be_bundled(tmp_path, monkeypatch):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    for date in ("090101", "20260102"):
+        run = f"{date}_SYNTHETIC_0001_TEST"
+        _cfg, store, output = ready(tmp_path, monkeypatch, run_id=run)
+        put(snapshots.workdir_path(run, PROJECT), "config.yaml", date)
+        commit(store, run_id=run)
+        relative = store.read(run)["analysis_snapshots"][PROJECT]["archive"]
+        assert relative == f"provenance/{PROJECT}_{date}_analysis.tar.gz"
+        path = output / relative
+        os.link(path, bundle / path.name)
+
+    for date in ("090101", "20260102"):
+        with tarfile.open(bundle / f"{PROJECT}_{date}_analysis.tar.gz") as archive:
+            assert archive.extractfile("config.yaml").read().decode() == date
+
+
+def publish_legacy_snapshot(store, output):
+    # Simulate a committed, still pending publication from an older BFQ.
+    results = snapshots.prepare(store.read(RUN_ID), [PROJECT])
+    relative = f"provenance/{PROJECT}_analysis.tar.gz"
+    results[PROJECT]["archive"] = relative
+    store.complete_run(RUN_ID, [PROJECT], snapshots=results)
+    snapshots.recover_pending(store)
+    return output / relative
+
+
+def test_finalization_retry_reuses_undated_archive_without_workdir(tmp_path, monkeypatch):
+    _cfg, store, output = ready(tmp_path, monkeypatch)
+    old = publish_legacy_snapshot(store, output)
+    before = old.read_bytes(), old.stat().st_mtime_ns
+    store.set_preparing(RUN_ID, "finalization", reason="retry", refresh_inputs=False)
+    store.queue(RUN_ID, "finalization")
+    store.begin_attempt(RUN_ID)
+    monkeypatch.setattr(snapshots, "_source", Mock(side_effect=AssertionError("source lookup")))
+    result = commit(store)[PROJECT]
+    assert result["status"] == "available"
+    assert output / result["archive"] == old
+    assert (old.read_bytes(), old.stat().st_mtime_ns) == before
+    assert not archive_path(output).exists()
+
+
+@pytest.mark.parametrize("interruption", ["before_rename", "after_rename"])
+def test_reanalysis_replaces_undated_snapshot_only_after_publication(
+    tmp_path, monkeypatch, interruption
+):
+    _cfg, store, output = ready(tmp_path, monkeypatch)
+    old = publish_legacy_snapshot(store, output)
+    before = old.read_bytes()
+    reanalyze(store)
+    put(snapshots.workdir_path(RUN_ID, PROJECT), "config.yaml", "replaced")
+    results = snapshots.prepare(store.read(RUN_ID), [PROJECT])
+    store.complete_run(RUN_ID, [PROJECT], snapshots=results)
+    with monkeypatch.context() as patch:
+        error = Mock(side_effect=OSError("publication interrupted"))
+        if interruption == "before_rename":
+            patch.setattr(snapshots.os, "replace", error)
+        else:
+            patch.setattr(snapshots, "_retire_legacy_archive", error)
+        with pytest.raises(OSError, match="publication interrupted"):
+            snapshots.recover(store, RUN_ID)
+    assert old.read_bytes() == before
+    assert archive_path(output).exists() == (interruption == "after_rename")
+    snapshots.recover_pending(store)
+    assert read_member(output) == "replaced"
+    assert not old.exists()
+    state = store.read(RUN_ID)
+    assert set(state["analysis_snapshots"][PROJECT]) == {"archive", "analysis_id"}
+    assert state["project_completion"][PROJECT]["snapshot"] == state["analysis_snapshots"][PROJECT]
+    metadata = state["stages"]["finalization"]["metadata"]["analysis_snapshots"][PROJECT]
+    assert metadata == {"status": "available", **state["analysis_snapshots"][PROJECT]}
+
+
+def test_replacement_preserves_unrelated_file_at_legacy_path(tmp_path, monkeypatch):
+    _cfg, store, output = ready(tmp_path, monkeypatch)
+    old = publish_legacy_snapshot(store, output)
+    reanalyze(store)
+    results = snapshots.prepare(store.read(RUN_ID), [PROJECT])
+    store.complete_run(RUN_ID, [PROJECT], snapshots=results)
+    old.write_bytes(b"unrelated")
+    snapshots.recover(store, RUN_ID)
+    assert old.read_bytes() == b"unrelated"
+    assert read_member(output) == "original"
 
 
 @pytest.mark.parametrize("legacy_metadata", [False, True])
@@ -338,7 +424,7 @@ def test_multi_project_publication_recovers_after_one_project_was_published(tmp_
     replace = snapshots.os.replace
 
     def fail_second(src, dst):
-        if str(dst).endswith("GCF-2026-002_analysis.tar.gz"):
+        if dst == archive_path(output, projects[1]):
             raise OSError("second publication failed")
         return replace(src, dst)
 

@@ -91,8 +91,8 @@ def correction(tmp_path, monkeypatch):
     (output / "provenance").mkdir()
     (output / "provenance" / "demultiplexing").mkdir()
     (output / "provenance" / "demultiplexing" / "manifest.json").write_text("original plan")
-    (output / "provenance" / f"{A}_analysis.tar.gz").write_bytes(b"prior snapshot A")
-    (output / "provenance" / f"{B}_analysis.tar.gz").write_bytes(b"prior snapshot B")
+    (output / "provenance" / f"{A}_260918_analysis.tar.gz").write_bytes(b"prior snapshot A")
+    (output / "provenance" / f"{B}_260918_analysis.tar.gz").write_bytes(b"prior snapshot B")
     state = completed_state(cfg, source, output)
     state["attempt"] = 1
     state["projects"] = [A, B]
@@ -175,7 +175,9 @@ def test_success_publishes_only_selected_and_retains_prior_success(correction):
     assert report.read_text() == "corrected report B"
     assert (output / "Stats" / "conversion.json").read_text() == "original conversion"
 
-    assert (output / "provenance" / f"{B}_analysis.tar.gz").read_bytes() == b"prior snapshot B"
+    assert (
+        output / "provenance" / f"{B}_260918_analysis.tar.gz"
+    ).read_bytes() == b"prior snapshot B"
     state = store.read(RUN_ID)
     record = project_corrections.current(state)
     assert record["status"] == "committed"

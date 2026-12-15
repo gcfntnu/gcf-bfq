@@ -153,7 +153,7 @@ class Scenario:
 
     @property
     def retained(self):
-        return self.output / "provenance" / f"{PROJECT}_analysis.tar.gz"
+        return self.output / "provenance" / f"{PROJECT}_{DATE}_analysis.tar.gz"
 
     def command(self, name, *arguments, expected=0, smtp="accept"):
         assert getattr(sys, "_bfq_external_guard", False), "Missing subprocess guard"

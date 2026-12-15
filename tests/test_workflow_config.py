@@ -180,7 +180,7 @@ def test_daemon_and_configmaker_share_snapshot_through_source_edits(  # noqa: PL
     assert "retired and ignored" in caplog.text
     assert selection["sha256"] in caplog.text
     for project in projects:
-        with tarfile.open(output / "provenance" / f"{project}_analysis.tar.gz") as archive:
+        with tarfile.open(output / "provenance" / f"{project}_260918_analysis.tar.gz") as archive:
             assert archive.extractfile("src/gcf-workflows/libprep.config").read() == CONTENT
             retained_config = yaml.safe_load(archive.extractfile("config.yaml"))
             assert retained_config["filter"]["trim"]["fastp"]["params"] == parameter
