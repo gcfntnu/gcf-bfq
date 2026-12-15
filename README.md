@@ -443,10 +443,14 @@ before demultiplexing remains in place**: a workbook rejected before conversion
 still prevents a fresh run. A successfully converted run can generate/recover
 sequencing QC independently of later workbook or analysis failure.
 
-The standalone HTML lives in the flowcell output root, beside the analysis reports:
-`sequencer_stats_<project(s)>_<flowcell_date>.html`. Project IDs are sorted and
-joined with `_`, for example `sequencer_stats_GCF-2026-043_GCF-2026-044_260925.html`.
-The date is the flowcell ID's date prefix, matching analysis-report naming.
+The standalone HTML lives in the flowcell output root, beside the analysis reports.
+The filename `sequencer_stats_<project(s)>_<flowcell_date>.html` lists each
+known project ID once in sorted order, followed by the flowcell ID's date
+prefix, for example `sequencer_stats_P1_P2_260925.html`.
+The report covers the entire flowcell, including samples marked `Unspecified`.
+The filename omits that placeholder. With no known project IDs the filename is
+`sequencer_stats_260925.html` for the same date.
+
 Supporting JSON summary, configuration, input snapshots, MultiQC data and logs
 stay under `Stats/sequencing_qc/`; the conversion's SampleSheet is saved in state
 and exposed as `Stats/sequencing_qc_samplesheet.csv`. BFQ selects the module from

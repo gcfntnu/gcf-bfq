@@ -371,6 +371,41 @@ def test_multilane_counts_deduplicate_planned_samples(cfg, report_commands):
     assert "P1: 1 unique planned samples" in result["summary_text"]
 
 
+@pytest.mark.parametrize(
+    "projects, filename",
+    [
+        (["P1", "Unspecified"], "sequencer_stats_P1_260925.html"),
+        (["P2", "Unspecified", "P1", "P2"], "sequencer_stats_P1_P2_260925.html"),
+        (["Unspecified"], "sequencer_stats_260925.html"),
+        ([], "sequencer_stats_260925.html"),
+    ],
+)
+def test_report_filename_uses_only_named_projects(projects, filename):
+    assert qc.report_filename("260925_SYNTHETIC", projects) == filename
+
+
+def test_unmatched_statistics_stay_in_the_flowcell_report(cfg, report_commands):
+    write_bcl2fastq(cfg)
+    cfg.run.sample_sheet.write_text("[Data]\nSample_ID,Sample_Project\ns1,P1\n")
+    result = qc.generate(cfg)
+
+    filename = "sequencer_stats_P1_260925.html"
+    assert Path(result["report_path"]) == cfg.output_path / filename
+    command = report_commands[-1]
+    assert command[command.index("--filename") + 1] == filename
+    assert result["projects"] == ["P1", "Unspecified"]
+    assert any(
+        "not uniquely matched" in warning and "s2" in warning for warning in result["warnings"]
+    )
+    config = yaml.safe_load(
+        (cfg.output_path / qc.REPORT_DIRECTORY / "multiqc_config.yaml").read_text()
+    )
+    assignments = config["custom_data"]["bfq_sample_assignment"]["data"]
+    assert assignments["P1 / s1"]["assigned_reads"] == 75
+    assert assignments["Unspecified / s2"]["assigned_reads"] == 0
+    assert assignments["Unspecified / s2"]["expected"] == "No (statistics only)"
+
+
 def test_no_samplesheet_uses_project_identifiers_in_demux_stats(cfg, report_commands):
     reports = write_convert(cfg)
     cfg.run.sample_sheet = None

@@ -27,16 +27,17 @@ from bcl2fastq_pipeline.interop import prepare_index_metrics, run_interop_csv
 
 log = logging.getLogger(__name__)
 REPORT_DIRECTORY = Path("Stats") / "sequencing_qc"
+UNSPECIFIED_PROJECT = "Unspecified"
 
 
 def report_filename(run_id, projects):
-    """Use the same project/date identifiers as analysis reports, in stable order."""
-    identifiers = sorted(set(projects)) or ["Unspecified"]
-    date = run_id.split("_")[0]
-    for value in [*identifiers, date]:
+    """Name the flowcell report after its known projects and run date."""
+    identifiers = sorted(set(projects) - {UNSPECIFIED_PROJECT})
+    components = [*identifiers, run_id.split("_")[0]]
+    for value in components:
         if any(char in value for char in "/\\\x00"):
             raise ValueError(f"Invalid report filename component: {value!r}")
-    return f"sequencer_stats_{'_'.join(identifiers)}_{date}.html"
+    return f"sequencer_stats_{'_'.join(components)}.html"
 
 
 def _number(value):
@@ -90,7 +91,7 @@ def _sheet_samples(path, warnings):
             sid = row.get("sampleid") or row.get("sample")
             if not sid:
                 continue
-            project = row.get("sampleproject") or row.get("project") or "Unspecified"
+            project = row.get("sampleproject") or row.get("project") or UNSPECIFIED_PROJECT
             key = (project, sid)
             if key not in samples:
                 samples[key] = {
@@ -141,7 +142,7 @@ def _assign(samples, sid, project, reads, *, name=None, lane=None, index=None): 
         key = candidates[0]
     else:
         # An ambiguous identifier cannot safely be attributed to a planned sample.
-        key = (project or "Unspecified", sid)
+        key = (project or UNSPECIFIED_PROJECT, sid)
         samples.setdefault(
             key,
             {
