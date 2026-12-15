@@ -159,3 +159,26 @@ Deleting this checkout's `.dev/` discards its disposable environments/caches and
 requires setup again; it does not remove source or any other worktree. Do not use
 broad cleanup on shared operational paths. No automatic cleanup or retention
 policy for production data is introduced here.
+
+## Verify the project format across repositories
+
+Prepare BFQ with the pinned tools baseline or a clean override as above.
+Use the matching clean tools and workflow checkouts. Prepare the workflow
+Snakemake environment following its development guide. From BFQ, set
+$TOOLS and $WORKFLOWS to the checkout roots, then run the following.
+
+~~~bash
+bfq_python=$(python3.11 -c 'import json; print(json.load(open(".dev/current.json"))["python"])')
+"$bfq_python" scripts/check_project_format.py --tools "$TOOLS" \
+    --workflows "$WORKFLOWS" --bin "$WORKFLOWS/.dev/ci/bin"
+~~~
+
+The script checks installed sources against the tools checkout, generates
+synthetic inputs using its shared fixture and uses private local Git clones
+of the selected workflow HEAD. A supported Custom kit exercises paired,
+single-end and merged reads with and without batch grouping. Each launcher
+runs in dry-run mode only. The script checks links and read provenance,
+invokes the sheet and report helpers directly and compares the BFQ delivery
+byte for byte. It checks owned single-run resume and rejection of missing
+origins. SMTP is disabled in the process and its Python children. No scientific
+outputs or rendered report are validated here.

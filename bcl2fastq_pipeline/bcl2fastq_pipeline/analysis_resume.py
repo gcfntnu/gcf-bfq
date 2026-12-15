@@ -4,7 +4,6 @@ Domain validation stays in gcf-tools. These checks establish BFQ ownership,
 input lineage and immutable execution inputs between preview, queue and launch.
 """
 
-import csv
 import hashlib
 import json
 import re
@@ -51,16 +50,123 @@ def _files(root, paths):
             relative = child.relative_to(root)
             if ".git" in relative.parts or "__pycache__" in relative.parts:
                 continue
-            if child.is_symlink() and child.is_dir():
-                _fail(f"directory symlink in execution inputs: {child}")
+            if child.is_symlink():
+                _fail(f"symlink in execution inputs: {child}")
             if child.is_file():
                 result[str(relative)] = _digest(child)
-            elif child.is_symlink():
-                _fail(f"broken execution input: {child}")
     return result
 
 
+def _retained_files(work, config, workflow):
+    from configmaker.libprep import LibprepConfig  # noqa: PLC0415
+
+    source = work / "src/gcf-workflows"
+    entry = source / workflow / f"{workflow}.smk"
+    launcher = work / "Snakefile"
+    reader = source / "project.smk"
+    kit = source / "libprep.config"
+    for path in (launcher, entry, reader, kit):
+        if not path.is_file() or path.resolve() != path:
+            _fail(f"missing or symlinked execution input {path}")
+
+    # Permit comments and whitespace edits, but never execute a historical
+    # launcher, another config file or a workflow outside this source copy.
+    text = re.sub(r"(?m)#.*$", "", launcher.read_text())
+    include = re.escape(entry.relative_to(work).as_posix())
+    if not re.fullmatch(
+        rf"""\s*configfile:\s*(['"])config\.yaml\1\s+include:\s*(['"]){include}\2\s*""",
+        text,
+    ):
+        _fail(f"expected current config.yaml and {workflow} launcher in {launcher}")
+    if not re.search(
+        r"""(?m)^include:\s*['"]\.\./project\.smk['"]""", entry.read_text()
+    ) or not re.search(r"(?m)^SAMPLE_ROWS\s*=\s*read_project\(", reader.read_text()):
+        _fail(f"retained workflow {entry} must load the project format 1 reader")
+    selected = LibprepConfig.load(kit).select(config.get("libprepkit"), config["read_geometry"])
+    if "libprep_selection" in config:
+        recorded = config["libprep_selection"]
+        if not isinstance(recorded, dict) or any(
+            recorded.get(k) != value for k, value in selected.diagnostics().items() if k != "source"
+        ):
+            _fail(f"retained library preparation selection disagrees with {kit}")
+    paths = [work / name for name in (analysis_snapshots.MARKER, "samples.tsv", "config.yaml")]
+    paths.extend([launcher, source])
+    if (work / "inputs").is_symlink():
+        _fail("symlinked retained inputs")
+    if (work / "inputs").exists():
+        paths.append(work / "inputs")
+    return _files(work, paths)
+
+
+def _owned_links(work, config, output, project, run):
+    from configmaker.configmaker import find_fastq_md5sums  # noqa: PLC0415
+    from configmaker.project_format import discover_read_sets  # noqa: PLC0415
+
+    directory = Path(config.get("fastq_dir", "data/raw/fastq"))
+    raw = work / directory
+    if (
+        directory.is_absolute()
+        or ".." in directory.parts
+        or not directory.parts
+        or raw.resolve() != raw
+        or not raw.is_dir()
+    ):
+        _fail(f"expected FASTQ link directory within retained workdir: {raw}")
+    folder = output / project
+    if not folder.is_dir() or folder.is_symlink() or output.name != run:
+        _fail(f"invalid run/project FASTQ directory {folder}")
+    checksums = find_fastq_md5sums([output], [project]) or {}
+    links = {}
+    for sample, values in config["samples"].items():
+        discovered = discover_read_sets(folder, sample)
+        sets = values["read_sets"]
+        if len(sets) != len(discovered):
+            _fail(f"{sample} read sets do not cover FASTQs in {folder}")
+        for index, (record, expected) in enumerate(zip(sets, discovered, strict=True)):
+            label = f"{sample}.read_sets[{index}]"
+            for field in ("run", "flowcell_id", "project_id", "lane"):
+                if record.get(field) != expected.get(field):
+                    _fail(f"{label} missing or inconsistent {field}")
+            if record["reads"].keys() != expected["reads"].keys():
+                _fail(f"{label} mate/index roles differ from discovered reads")
+            for role, read in record["reads"].items():
+                path = raw / read["path"]
+                relative = expected["reads"][role]["path"]
+                target = output.parent / relative
+                if (
+                    path.parent.resolve() != path.parent
+                    or not path.is_symlink()
+                    or path.resolve(strict=True) != target
+                    or not target.is_file()
+                ):
+                    _fail(f"{label} {role} must link to {target}")
+                if (
+                    "md5" in read
+                    and relative in checksums
+                    and read["md5"].lower() != checksums[relative].lower()
+                ):
+                    _fail(f"{label} {role} md5 differs from the run manifest")
+                stat = target.stat()
+                links[str(path.relative_to(work))] = {
+                    "target": str(target),
+                    "size": stat.st_size,
+                    "mtime_ns": stat.st_mtime_ns,
+                }
+    actual = {str(path) for path in folder.rglob("*.fastq.gz")}
+    retained = {str(path.relative_to(work)) for path in raw.rglob("*.fastq.gz")}
+    if (
+        not links
+        or retained != links.keys()
+        or len(links) != len(actual)
+        or {item["target"] for item in links.values()} != actual
+    ):
+        _fail(f"retained FASTQ links do not cover project {project}")
+    return links
+
+
 def _project(state, project, expected_samples, result):
+    from configmaker.project_format import read_project  # noqa: PLC0415
+
     output = Path(state["output_path"]).resolve()
     recorded = state["stages"]["analysis"]["metadata"].get("workdirs", {}).get(project)
     work = (
@@ -71,6 +177,9 @@ def _project(state, project, expected_samples, result):
     if not work.is_dir() or work.is_symlink():
         _fail(f"missing or symlinked workdir {work}")
     marker = work / analysis_snapshots.MARKER
+    for path in (marker, work / "config.yaml", work / "samples.tsv"):
+        if not path.is_file() or path.resolve() != path:
+            _fail(f"cannot read regular project file {path}")
     try:
         identity = json.loads(marker.read_text())
     except (OSError, ValueError) as error:
@@ -91,30 +200,28 @@ def _project(state, project, expected_samples, result):
     workflow = config.get("workflow")
     if not isinstance(workflow, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", workflow):
         _fail(f"invalid workflow in {work}/config.yaml")
-    samples = config.get("samples")
-    if not isinstance(samples, dict) or set(samples) != set(expected_samples):
+    interim = config.get("interim_dir", "data/tmp")
+    if (
+        not isinstance(interim, str)
+        or not interim
+        or not (work / interim).resolve().is_relative_to(work)
+    ):
+        _fail(f"invalid interim directory in {work}/config.yaml")
+    rows = read_project(config, work / "samples.tsv")
+    if set(rows) != set(expected_samples):
         _fail(f"sample identities differ from curated inputs for {project}")
-    for sample, values in samples.items():
-        if not isinstance(values, dict) or values.get("Sample_ID") != sample:
-            _fail(f"sample {sample} has inconsistent embedded Sample_ID in {work}/config.yaml")
-        # Configmaker repeats flowcell identity once per lane/FASTQ pair.
-        for field, expected in (
-            ("Flowcell_ID", state["run_id"].split("_")[-1]),
-            ("Flowcell_Name", state["run_id"]),
-        ):
-            value = values.get(field)
-            if not isinstance(value, str) or set(value.split(",")) != {expected}:
-                _fail(f"sample {sample} has inconsistent {field} in {work}/config.yaml")
-    if "wells" in config:
-        # Consume the shared parser's effective Cell Multiplexing table, not a
-        # second workbook parser or a special exception for invalid identifiers.
-        demux = result.forms[0].get("demux", {}).get("data")
+    demux = (result.forms[0].get("demux") or {}).get("data")
+    if (
+        "wells" in config
+        or demux is not None
+        or str(config.get("libprepkit")).startswith("Parse Biosciences")
+    ):
         expected = {}
         if demux is not None:
             for row in demux.to_dict(orient="records"):
                 expected[str(row["Sample_ID"])] = str(row["Wells"]).replace(" ", "")
-        wells = config["wells"]
-        if not isinstance(wells, dict) or set(wells) != set(expected):
+        wells = config.get("wells")
+        if not expected or not isinstance(wells, dict) or set(wells) != set(expected):
             _fail(f"wells IDs differ from curated Cell Multiplexing inputs for {project}")
         for key, value in wells.items():
             if (
@@ -123,64 +230,11 @@ def _project(state, project, expected_samples, result):
                 or value.get("Wells") != expected[key]
             ):
                 _fail(f"wells mapping differs from curated inputs for {project}/{key}")
-    source = work / "src/gcf-workflows"
-    for directory in (work / "src", source, work / "pep"):
-        if directory.is_symlink():
-            _fail(f"symlinked execution directory {directory}")
-    required = [
-        work / "Snakefile",
-        source / "libprep.config",
-        source / workflow / f"{workflow}.smk",
-    ]
-    pep = work / "pep/pep_config.yaml"
-    pep_config = _yaml(pep)
-    for key in ("sample_table", "subsample_table"):
-        if key not in pep_config and key == "subsample_table":
-            continue
-        value = pep_config.get(key)
-        if not isinstance(value, str):
-            _fail(f"missing {key} in {pep}")
-        table = (pep.parent / value).resolve()
-        if not table.is_relative_to((work / "pep").resolve()):
-            _fail(f"PEP table outside retained pep directory: {table}")
-        required.append(table)
-    for path in required:
-        if not path.is_file():
-            _fail(f"missing execution input {path}")
-    with (pep.parent / pep_config["sample_table"]).open(newline="") as handle:
-        names = [row.get("sample_name") for row in csv.DictReader(handle)]
-    if len(names) != len(set(names)) or set(names) != set(expected_samples):
-        _fail(f"PEP sample identities differ from curated inputs for {project}")
-    fastq_dir = config.get("fastq_dir", "data/raw/fastq")
-    if not isinstance(fastq_dir, str):
-        _fail(f"invalid fastq_dir in {work}/config.yaml")
-    raw = work / fastq_dir
-    if not raw.resolve().is_relative_to(work.resolve()):
-        _fail(f"FASTQ link directory is outside retained workdir: {raw}")
-    if not raw.is_dir():
-        _fail(f"missing FASTQ directory {raw}")
-    links = {}
-    for path in sorted(raw.rglob("*.fastq.gz")):
-        target = path.resolve()
-        if (
-            not path.is_symlink()
-            or not target.is_file()
-            or not target.is_relative_to(output / project)
-        ):
-            _fail(f"FASTQ must link to this run/project: {path}")
-        links[str(path.relative_to(work))] = {
-            "target": str(target),
-            "size": target.stat().st_size,
-            "mtime_ns": target.stat().st_mtime_ns,
-        }
-    actual = {str(path.resolve()) for path in (output / project).rglob("*.fastq.gz")}
-    if not links or {item["target"] for item in links.values()} != actual:
-        _fail(f"retained FASTQ links do not cover project {project}")
     return {
         "identity": {**identity, "path": str(work)},
         "workflow": workflow,
-        "files": _files(work, [work / "config.yaml", work / "Snakefile", source, work / "pep"]),
-        "fastq_links": links,
+        "files": _retained_files(work, config, workflow),
+        "fastq_links": _owned_links(work, config, output, project, state["run_id"]),
     }
 
 
@@ -211,7 +265,10 @@ def inspect(state, *, selection=None, result=None):
         if Path(project).name != project or not project.startswith("GCF-"):
             _fail(f"invalid project path {project!r}")
         project_result = getattr(result, "project_results", {}).get(project, result)
-        projects[project] = _project(state, project, sample_ids, project_result)
+        try:
+            projects[project] = _project(state, project, sample_ids, project_result)
+        except (OSError, ValueError, RuntimeError, StateConflictError) as error:
+            _fail(f"{project}: {error}")
     workflows = {entry["workflow"] for entry in projects.values()}
     if len(workflows) != 1 and not selection.multi_pair:
         _fail("projects disagree on retained workflow")
@@ -221,6 +278,7 @@ def inspect(state, *, selection=None, result=None):
         else [selection.sample_sheet, selection.submission_form]
     )
     return {
+        "project_format": 1,
         "mode": "resume",
         "workflow": next(iter(workflows)) if len(workflows) == 1 else None,
         **(
@@ -239,7 +297,10 @@ def inspect(state, *, selection=None, result=None):
 
 def verify(expected, current):
     if expected != current:
-        _fail("execution inputs changed since preview/queue; requeue to accept the current context")
+        projects = ", ".join(current["projects"])
+        _fail(
+            f"{projects}: execution inputs changed since preview/queue. Preview and queue the current context again"
+        )
 
 
 def print_plan(context):
@@ -252,6 +313,6 @@ def print_plan(context):
         work = entry["identity"]["path"]
         print(f"  {project}: {work}; workflow={entry['workflow']}")
         print(
-            f"    Reuse {work}/config.yaml, Snakefile, pep/, src/gcf-workflows/, data/, .snakemake/"
+            f"    Reuse format 1 {work}/config.yaml, samples.tsv, Snakefile, src/gcf-workflows/, data/, .snakemake/"
         )
     print("After analysis: refresh BFQ reports, then rebuild delivery archives/checksums.")

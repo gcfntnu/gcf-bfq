@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 from bcl2fastq_pipeline.state import ExecutionLeaseError, FlowcellStateStore, StateConflictError
-from configmaker.configmaker import SEQUENCERS
+from configmaker.configmaker import SEQUENCERS, SNAKEFILE_TEMPLATE
 from configmaker.project_config import custom_config_rows
 from openpyxl import load_workbook
 from support.fixtures import RUN_ID, completed_state, configured_bfq, write_fastq, write_inputs
@@ -30,6 +30,17 @@ from bcl2fastq_pipeline import (
 )
 
 PROJECT = "GCF-2026-001"
+
+
+def reads(sample, project, lane=None):
+    stem = f"{sample}_S1_{lane}_R1_001" if lane else f"{sample}_R1"
+    return {
+        "run": RUN_ID,
+        "flowcell_id": RUN_ID.split("_")[-1],
+        "project_id": project,
+        **({"lane": lane} if lane else {}),
+        "reads": {"R1": {"path": f"{stem}.fastq.gz"}},
+    }
 
 
 @pytest.fixture
@@ -54,23 +65,27 @@ def prepared(tmp_path, monkeypatch):
         "quant": {"method": "retained"},
         "future": {"level": 2},
         "project_notes": "Retained\n[upload:SYN001]",
-        "samples": {
-            "sample": {
-                "Sample_ID": "sample",
-                "Flowcell_Name": RUN_ID,
-                "Flowcell_ID": RUN_ID.split("_")[-1],
-            }
-        },
+        "project_format": 1,
+        "libprepkit": "Illumina DNA Prep",
+        "read_geometry": [4],
+        "samples": {"sample": {"read_sets": [reads("sample", PROJECT)]}},
     }
     (work / "config.yaml").write_text(yaml.safe_dump(config))
-    (work / "Snakefile").write_text("# retained local edit\n")
-    (work / "pep").mkdir()
-    (work / "pep/pep_config.yaml").write_text("sample_table: sample_table.csv\n")
-    (work / "pep/sample_table.csv").write_text("sample_name\nsample\n")
+    (work / "Snakefile").write_text(
+        "# retained local edit\n" + SNAKEFILE_TEMPLATE.format(workflow="singlecell")
+    )
+    (work / "samples.tsv").write_text(
+        'Sample_ID\tDose\tLiteral\tNote\tOther\tEmpty\tFlag\nsample\t010\t<5\t"α ""quoted""\tfield"\t1.50\t\ttrue\n'
+    )
     workflow = work / "src/gcf-workflows/singlecell"
     workflow.mkdir(parents=True)
-    (workflow / "singlecell.smk").write_text("# locally repaired workflow\n")
-    (workflow.parent / "libprep.config").write_text("retained config\n")
+    (workflow / "singlecell.smk").write_text(
+        "# locally repaired workflow\ninclude: '../project.smk'\n"
+    )
+    (workflow.parent / "project.smk").write_text("SAMPLE_ROWS = read_project(config)\n")
+    (workflow.parent / "libprep.config").write_text(
+        "Illumina DNA Prep SE:\n  workflow: singlecell\n"
+    )
     raw = work / "data/raw/fastq"
     raw.mkdir(parents=True)
     (raw / fastq.name).symlink_to(fastq)
@@ -80,7 +95,7 @@ def prepared(tmp_path, monkeypatch):
     result.mkdir(parents=True)
     (result / f"multiqc_{PROJECT}.html").write_text("current report")
     (result / ".multiqc_config.yaml").write_text("{}\n")
-    (work / "data/tmp/sample_info.tsv").write_text("sample\tgroup\n")
+    shutil.copyfile(work / "samples.tsv", work / "data/tmp/sample_info.tsv")
     store = FlowcellStateStore(cfg.static.paths.manager_dir)
     store.create(state)
     return cfg, store, output, work
@@ -128,7 +143,20 @@ def test_preview_queue_and_attempt_preserve_workspace_and_bind_context(prepared,
 
 
 @pytest.mark.parametrize(
-    "damage", ["missing", "owner", "samples", "project", "link", "pep", "libprep", "workflow"]
+    "damage",
+    [
+        "missing",
+        "owner",
+        "samples",
+        "project",
+        "link",
+        "table",
+        "launcher",
+        "libprep",
+        "reader",
+        "escape",
+        "workflow",
+    ],
 )
 def test_invalid_context_never_mutates_state_or_deletes_outputs(prepared, damage):
     cfg, store, output, work = prepared
@@ -145,8 +173,15 @@ def test_invalid_context_never_mutates_state_or_deletes_outputs(prepared, damage
         link = next((work / "data/raw/fastq").iterdir())
         link.unlink()
         link.symlink_to(output / "missing.fastq.gz")
-    elif damage == "pep":
-        (work / "pep/sample_table.csv").unlink()
+    elif damage == "table":
+        (work / "samples.tsv").unlink()
+    elif damage == "escape":
+        (work / "samples.tsv").rename(output / "samples.tsv")
+        (work / "samples.tsv").symlink_to(output / "samples.tsv")
+    elif damage == "launcher":
+        (work / "Snakefile").write_text("pepfile: 'legacy.yaml'\n")
+    elif damage == "reader":
+        (work / "src/gcf-workflows/project.smk").write_text("# old\n")
     else:
         (work / "src/gcf-workflows/libprep.config").unlink()
     before = store.state_path(RUN_ID).read_bytes()
@@ -253,6 +288,9 @@ def test_resume_skips_regeneration_and_refreshes_delivery_copies(prepared, monke
     assert "--rerun-incomplete" in command and "--keep-incomplete" not in command
     assert not any(flag.startswith("--force") or flag == "--rerun-triggers" for flag in command)
     assert run.call_args.kwargs["cwd"] == work
+    assert (output / f"{PROJECT}_samplesheet.tsv").read_bytes() == (
+        work / "samples.tsv"
+    ).read_bytes()
 
 
 def test_valid_multi_project_resume_and_missing_second_project(prepared):
@@ -271,9 +309,9 @@ def test_valid_multi_project_resume_and_missing_second_project(prepared):
     identity = analysis_snapshots.identify_workdir(work2, RUN_ID, other)
     config = yaml.safe_load((work2 / "config.yaml").read_text())
     config["project_id"] = [other]
-    config["samples"] = {"sample2": dict(config["samples"]["sample"], Sample_ID="sample2")}
+    config["samples"] = {"sample2": {"read_sets": [reads("sample2", other)]}}
     (work2 / "config.yaml").write_text(yaml.safe_dump(config))
-    (work2 / "pep/sample_table.csv").write_text("sample_name\nsample2\n")
+    (work2 / "samples.tsv").write_text("Sample_ID\nsample2\n")
     (work2 / "data/raw/fastq/sample_R1.fastq.gz").unlink()
     (work2 / "data/raw/fastq/sample2_R1.fastq.gz").symlink_to(fastq)
     state = store.read(RUN_ID)
@@ -308,15 +346,91 @@ def test_well_repairs_must_match_curated_mapping(prepared):
         analysis_resume.inspect(store.read(RUN_ID), selection=selection, result=result)
 
 
-def test_lane_repeated_identity_is_valid_but_foreign_flowcell_is_not(prepared):
-    cfg, store, output, work = prepared
+@pytest.mark.parametrize("field", ["run", "flowcell_id", "project_id", "lane"])
+@pytest.mark.parametrize("value", [None, "foreign"])
+def test_every_lane_requires_exact_origin(prepared, field, value):
+    _, store, output, work = prepared
     config = yaml.safe_load((work / "config.yaml").read_text())
-    sample = config["samples"]["sample"]
-    sample["Flowcell_ID"] = ",".join([RUN_ID.split("_")[-1]] * 4)
-    sample["Flowcell_Name"] = ",".join([RUN_ID] * 4)
+    records = [reads("sample", PROJECT, lane) for lane in ("L001", "L002")]
+    config["samples"]["sample"]["read_sets"] = records
+    raw = work / "data/raw/fastq"
+    for folder in (output / PROJECT, raw):
+        (folder / "sample_R1.fastq.gz").unlink()
+    for record in records:
+        name = record["reads"]["R1"]["path"]
+        target = output / PROJECT / name
+        write_fastq(target)
+        (raw / name).symlink_to(target)
     (work / "config.yaml").write_text(yaml.safe_dump(config))
     assert analysis_resume.inspect(store.read(RUN_ID))["mode"] == "resume"
-    sample["Flowcell_Name"] += ",another_run"
+    if value is None:
+        del records[1][field]
+    else:
+        records[1][field] = value
     (work / "config.yaml").write_text(yaml.safe_dump(config))
-    with pytest.raises(StateConflictError, match="inconsistent Flowcell_Name"):
+    with pytest.raises(StateConflictError, match=field):
         queue()
+
+
+@pytest.mark.parametrize("version", [None, True, "1", 1.0, 2])
+def test_unsupported_projects_are_never_resumed(prepared, version):
+    _, store, output, work = prepared
+    config = yaml.safe_load((work / "config.yaml").read_text())
+    if version is None:
+        del config["project_format"]
+    else:
+        config["project_format"] = version
+    (work / "config.yaml").write_text(yaml.safe_dump(config))
+    before = store.state_path(RUN_ID).read_bytes(), bytes_and_times(output)
+    with pytest.raises(StateConflictError, match=f"{PROJECT}.*project_format"):
+        queue()
+    assert before == (store.state_path(RUN_ID).read_bytes(), bytes_and_times(output))
+
+
+@pytest.mark.parametrize("rows", ["", "sample\nsample\n", "different\n", " \n", "sample\textra\n"])
+def test_table_identity_is_required(prepared, rows):
+    _, _, _, work = prepared
+    (work / "samples.tsv").write_text("Sample_ID\n" + rows)
+    with pytest.raises(StateConflictError, match=PROJECT):
+        queue()
+
+
+@pytest.mark.parametrize("change", ["key", "role", "escape", "digest"])
+def test_invalid_assignment(prepared, change):
+    _, _, _, work = prepared
+    config = yaml.safe_load((work / "config.yaml").read_text())
+    mates = config["samples"]["sample"]["read_sets"][0]["reads"]
+    if change == "key":
+        config["samples"][1] = config["samples"].pop("sample")
+    elif change == "role":
+        mates["R2"] = mates.pop("R1")
+    elif change == "escape":
+        mates["R1"]["path"] = "../sample_R1.fastq.gz"
+    else:
+        mates["R1"]["md5"] = "broken"
+    (work / "config.yaml").write_text(yaml.safe_dump(config))
+    with pytest.raises(StateConflictError, match=PROJECT):
+        queue()
+
+
+def test_legacy_approval_cannot_authorize_adapted_project(prepared):
+    _, store, _, _ = prepared
+    current = analysis_resume.inspect(store.read(RUN_ID))
+    historical = {key: value for key, value in current.items() if key != "project_format"}
+    with pytest.raises(StateConflictError, match=f"{PROJECT}.*preview/queue"):
+        analysis_resume.verify(historical, current)
+
+
+def test_sheet_edit_during_confirmation_invalidates_preview(prepared, monkeypatch):
+    _, store, output, work = prepared
+    before = store.state_path(RUN_ID).read_bytes(), bytes_and_times(output)
+
+    def modify(*_args):
+        sheet = work / "samples.tsv"
+        sheet.write_text(sheet.read_text().replace("010", "011"))
+        return True
+
+    monkeypatch.setattr(manager, "_confirm", modify)
+    with pytest.raises(StateConflictError, match="changed since preview/queue"):
+        queue()
+    assert before == (store.state_path(RUN_ID).read_bytes(), bytes_and_times(output))

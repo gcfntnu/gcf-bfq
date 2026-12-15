@@ -16,14 +16,13 @@ import sys
 import zipfile
 
 from configparser import ConfigParser
+from contextlib import chdir
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
-
 from bcl2fastq_pipeline.config import PipelineConfig
 from bcl2fastq_pipeline.state import FlowcellStateStore
-from configmaker.configmaker import SEQUENCERS
+from configmaker.configmaker import SEQUENCERS, main as configmaker_main
 
 from bcl2fastq_pipeline import afterFastq, cli, state, workflow_config
 
@@ -197,44 +196,9 @@ class Scenario:
             record(self.root, "configmaker-process", argv=command)
             work = Path(cwd)
             assert work.is_relative_to(self.root / "scratch")
-            (work / "config.yaml").write_text(
-                yaml.safe_dump(
-                    {
-                        "workflow": "synthetic",
-                        "notice": LABEL,
-                        "project_id": [PROJECT],
-                        "samples": {
-                            "sample": {
-                                "Sample_ID": "sample",
-                                "Flowcell_Name": RUN_ID,
-                                "Flowcell_ID": RUN_ID.split("_")[-1],
-                            }
-                        },
-                    }
-                )
-            )
-            (work / "Snakefile").write_text(f"# {LABEL}\n")
-            (work / "pep").mkdir(exist_ok=True)
-            (work / "pep/pep_config.yaml").write_text("sample_table: sample_table.csv\n")
-            (work / "pep/sample_table.csv").write_text("sample_name\nsample\n")
-            raw = work / "data/raw/fastq"
-            raw.mkdir(parents=True, exist_ok=True)
-            for fastq in (self.output / PROJECT).glob("*.fastq.gz"):
-                (raw / fastq.name).symlink_to(fastq)
-            workflow = work / "src/gcf-workflows/synthetic/synthetic.smk"
-            workflow.parent.mkdir(exist_ok=True)
-            workflow.write_text(f"# {LABEL}\n")
-            (work / "configmaker.analysis-summary.json").write_text(
-                json.dumps(
-                    {
-                        "schema_version": 1,
-                        "kind": "fastq_discovery",
-                        "sample_count": 1,
-                        "missing_sample_ids": [],
-                        "notice": LABEL,
-                    }
-                )
-            )
+            assert (work / "src/gcf-workflows/libprep.config").is_file()
+            with chdir(work):
+                assert configmaker_main(command[2:]) == 0
         elif command[:2] == ["7za", "a"]:
             target = Path(command[2])
             assert target.parent == self.output
@@ -267,7 +231,7 @@ class Scenario:
         result.mkdir(parents=True, exist_ok=True)
         (result / f"multiqc_{PROJECT}.html").write_text(f"<html><body>{LABEL}</body></html>")
         (result / ".multiqc_config.yaml").write_text("{}\n")
-        (work / "data/tmp/sample_info.tsv").write_text("sample\tgroup-curated\n")
+        (work / "data/tmp/sample_info.tsv").write_bytes((work / "samples.tsv").read_bytes())
 
     def sequencing_report(self, cfg):
         record(self.root, "sequencing-report-generator")
@@ -357,6 +321,9 @@ def make_scenario(root, monkeypatch):
     workflows = root / "config/gcf-workflows"
     workflows.mkdir()
     (workflows / "libprep.config").write_text("Illumina DNA Prep PE:\n  workflow: synthetic\n")
+    (workflows / "synthetic").mkdir()
+    (workflows / "synthetic/synthetic.smk").write_text("include: '../project.smk'\n")
+    (workflows / "project.smk").write_text("SAMPLE_ROWS = read_project(config)\n")
     (workflows / "README.txt").write_text(LABEL + "\n")
     scenario = Scenario(root, cfg, source, output, executables)
     monkeypatch.setenv("BFQ_ENV", "test")

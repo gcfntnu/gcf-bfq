@@ -109,8 +109,8 @@ configuration before editing it.
    ```
 
    Confirm the new hash and parameter reach the regenerated configuration and
-   reports. Also check that an existing project's FASTQ directory is reused on
-   this rerun (the `--skip-create-fastq-dir` check now uses the project directory).
+   reports. Check that the output FASTQs and their valid manifests are reused
+   and the regenerated workdir links resolve to those files.
 4. A reporting/finalization retry must use the completed analysis's recorded
    workflow, even if `/opt/gcf-workflows/libprep.config` has since changed or is
    unavailable. It must not read or create a separate retained libprep file.

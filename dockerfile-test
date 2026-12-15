@@ -14,7 +14,7 @@ ARG GCF_TOOLS_BRANCH=bfq-dev
 ARG GCF_TOOLS_REV=${GCF_TOOLS_BRANCH}
 # BFQ and its configmaker subprocess must resolve the same validation API.
 RUN /opt/conda/bin/python -m pip install --upgrade "https://github.com/gcfntnu/gcf-tools/archive/${GCF_TOOLS_REV}.zip" && \
-    /opt/conda/bin/python -c "from configmaker.validation import VALIDATION_API_VERSION; assert VALIDATION_API_VERSION == 1"
+    /opt/conda/bin/python -c "from configmaker.project_format import read_project; from configmaker.validation import VALIDATION_API_VERSION; assert VALIDATION_API_VERSION == 1"
 
 ARG GCF_WORKFLOWS_BRANCH=bfq-dev
 ARG GCF_WORKFLOWS_REV=${GCF_WORKFLOWS_BRANCH}

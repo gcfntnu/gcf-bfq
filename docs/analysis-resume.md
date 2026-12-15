@@ -19,7 +19,7 @@ options. It does not initialize legacy inventory-only runs.
 The manager preview is read-only, shows every retained workdir, configuration and
 workflow, and describes the state transition. It is **not a Snakemake DAG dry
 run**. Queueing removes no outputs: `data/`, `.snakemake/`, FASTQ links, config,
-Snakefile, PEP, workflow and libprep files, existing delivery products and previous
+Snakefile, samples.tsv, workflow and libprep files, existing delivery products and previous
 successful snapshots all remain. Demultiplexing, valid FASTQ manifests and early
 sequencing QC remain valid. Analysis becomes queued; reporting and finalization
 become pending. Downstream notification intents are superseded normally.
@@ -56,21 +56,38 @@ metadata. BFQ still runs the shared gcf-tools input validator before queueing an
 execution. Both canonical output-side files must exist and validate. An invalid
 original workbook does **not** get a resume exemption.
 
-For the `ÅLE01` incident, correct the output-side Cell Multiplexing IDs as well as
-the four retained config `wells` keys and embedded `Sample_ID` values. Keep `Wells`
-assignments consistent. Do not regenerate configmaker outputs just to apply that
-repair. Record the reason when queueing. `fm validate RUN_ID` checks the workbook
-and SampleSheet; the resume preview additionally checks the retained context.
+Run `fm validate RUN_ID` on the curated inputs. The resume preview then checks
+**every** project before queueing. It requires a matching ownership marker,
+an integer `project_format: 1`, regular `config.yaml` and `samples.tsv` files,
+the format 1 launcher, copied workflow with the raw reader and its selected
+`libprep.config`. Keep the recorded kit selection consistent with that source.
+Separate project pairs can select different workflows.
 
-Resume checks the BFQ ownership marker against the full run ID/project and any
-recorded ownership token, retained config project/sample/flowcell identities,
-PEP sample identities and required files, current parsed Cell Multiplexing
-ID/well assignments when present, and FASTQ symlinks covering this output
-run/project. All projects must agree on the retained workflow. Unmarked older
-workdirs cannot prove ownership and are refused; do not fabricate ownership
-markers to bypass this. Restore an owned workdir or use an ordinary rerun.
+The root table has one row per effective sample. Its first column is
+`Sample_ID`. Quote numeric YAML keys so `'001'` and `'1'` remain distinct.
+Identities must match the validated curated inputs exactly. For Parse, match
+the root pools separately from biological `wells` IDs and assignments in
+Cell Multiplexing. Correct both sources together before previewing.
 
-The preview/queue binds source input SHA-256 hashes, config/Snakefile/PEP/workflow
+Each ordered read set must identify the owned run, flowcell and source project.
+BFQ checks lanes when known and resolves each role through `fastq_dir`.
+Links must cover the actual project files and agree with the converter
+filenames and geometry. A supplied MD5 must match the corresponding
+manifest entry when available. Standalone projects can combine runs or omit
+unknown origins. Neither case qualifies for BFQ reuse.
+
+Finish in-flight projects with their original software before the cutover
+or use `fm rerun RUN_ID --from analysis --dry-run` and review the ordinary
+reset. Omit `--dry-run` to regenerate using current software. This preserves
+FASTQs and valid manifests. Historical and malformed workdirs, including
+already queued resume requests, cannot resume. A manual adaptation must
+update **all** project inputs, launcher and retained sources and preserve
+the real ownership marker. Preview and queue afresh. Never fabricate a
+marker or edit state. Reporting and finalization restarts retain the
+completed analysis. Previous successful snapshots remain provenance.
+
+The preview/queue binds source input SHA-256 hashes, config, root table, marker,
+launcher, retained curated input copies and workflow
 file hashes (including local edits, excluding `.git` and Python bytecode caches),
 workdir ownership and FASTQ link targets/sizes/mtimes. BFQ rechecks the binding
 under its execution lease at queue and execution. If it changed, processing fails
@@ -92,14 +109,14 @@ BFQ does not validate every scientific option or infer dependencies omitted from
 the DAG. FASTQ identity checks do not reread large FASTQs to prove content
 identity. Use an ordinary invalidating rerun when the scientific change requires
 recomputation Snakemake cannot infer. Metadata corrections beyond the checked
-identities/well assignments still require operator review of retained config/PEP.
+identities/well assignments still require operator review of retained config and table.
 
 ## Local evidence and remaining server checks
 
 `python3.11 scripts/dev.py check all` includes:
 
 - Unit coverage for read-only preview, no-delete queueing, restart persistence,
-  ownership/config/PEP/link failures, input binding, invalid options, active leases,
+  ownership/config/table/link failures, input binding, invalid options, active leases,
   multiple projects and report refresh without configmaker.
 - The guarded installed-command operational scenario: preserved repairs and
   expensive-result/provenance bytes and mtimes, failed resume retaining the old
