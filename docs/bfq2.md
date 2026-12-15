@@ -253,8 +253,11 @@ file convention.
 After successful finalization, each project's retained record is:
 
 ```text
-<outputDir>/<run-id>/provenance/<project>_analysis.tar.gz
+<outputDir>/<run-id>/provenance/<project>_<run-date>_analysis.tar.gz
 ```
+
+The date comes from the run ID. For older, undated snapshots and current
+snapshots alike, `fm status RUN_ID` shows the retained path.
 
 This contains the actual analysis workdir: generated configuration and Snakefile,
 the copied `gcf-workflows` tree including local edits/untracked files, and working
