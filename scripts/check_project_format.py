@@ -171,6 +171,8 @@ def check_case(work, runs, batch, merged, args):
     ]
     subprocess.run(command + (["--keep-batch"] if batch else []), check=True)
     config = yaml.safe_load(Path("config.yaml").read_bytes())
+    assert config["organism"] == "homo_sapiens"
+    assert "organism_inventory" not in config
     assert (
         config["libprep_selection"]["entry"].startswith("Custom ")
         and config["workflow"] == "default"

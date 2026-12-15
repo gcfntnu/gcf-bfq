@@ -203,6 +203,7 @@ def test_restored_analysis_rerun_preserves_inputs_checksums_and_installed_querie
         assert b"config.yaml" in archive.extractfile("Snakefile").read()
         config = yaml.safe_load(archive.extractfile("config.yaml").read())
         assert config["project_format"] == 1
+        assert "organism_inventory" not in config
         assert config["samples"]["sample"]["read_sets"][0]["run"] == RUN_ID
         delivered = (scenario.output / f"{PROJECT}_samplesheet.tsv").read_bytes()
         assert b"group-curated" in delivered
